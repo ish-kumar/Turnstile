@@ -95,14 +95,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.trusted = AXIsProcessTrustedWithOptions(opts)
         let started = startTap()
         if !started { waitForAccess() }
-        // First run, or no permission yet: a menu-bar app that shows nothing looks like it didn't start.
-        if !probing, store.isFirstRun || !started { showSettings() }
+        // The menu bar icon can be hidden, so an app opened by hand that shows nothing looks like it didn't start.
+        if !probing, !started || !openedAtLogin { showSettings() }
     }
 
     /// Opening the app again while it runs: the menu bar icon may be hidden behind the notch.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         showSettings()
         return false
+    }
+
+    /// Only valid while launching, when the current Apple event is the one that opened the app.
+    private var openedAtLogin: Bool {
+        NSAppleEventManager.shared().currentAppleEvent?
+            .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
     }
 
     private func waitForAccess() {

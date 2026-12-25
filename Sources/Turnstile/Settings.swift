@@ -8,10 +8,8 @@ import TurnstileCore
 final class ConfigStore {
     var config: Config
     var onChange: (Config) -> Void = { _ in }
-    let isFirstRun: Bool
 
     init() {
-        isFirstRun = !FileManager.default.fileExists(atPath: Config.fileURL.path)
         config = Config.load()
     }
     func save() { config.save(); onChange(config) }

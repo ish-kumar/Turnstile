@@ -5,7 +5,9 @@ enum Clipboard {
     private static var items: [String] = []
     private static var timer: Timer?
     private static var seen = -1
+    private static var reading = false
     private static let keep = 20
+    static var board = NSPasteboard.general // tests use their own
     /// Password managers mark what they put on the pasteboard with these types (nspasteboard.org): never record those.
     private static let secret: Set<String> = [
         "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
@@ -29,13 +31,27 @@ enum Clipboard {
     static var count: Int { items.count }
     static func clear() { items.removeAll() }
 
-    private static func poll() {
-        let pb = NSPasteboard.general
-        guard pb.changeCount != seen else { return }
-        seen = pb.changeCount
-        guard !(pb.types ?? []).contains(where: { secret.contains($0.rawValue) }),
-              let text = pb.string(forType: .string),
-              !text.allSatisfy(\.isWhitespace), text.count <= 20_000 else { return }
+    /// Reading can block for as long as the other side takes: a copy still coming from another device, or macOS asking
+    /// whether to allow it. So it happens off the main thread, one read at a time; `wait` is how long to hold on for it.
+    private static func poll(wait: TimeInterval = 0) {
+        guard !reading, board.changeCount != seen else { return } // while a read is stuck, even the count can block
+        seen = board.changeCount
+        reading = true
+        var text: String?
+        let read = DispatchWorkItem { [board] in
+            guard !(board.types ?? []).contains(where: { secret.contains($0.rawValue) }) else { return }
+            text = board.string(forType: .string)
+        }
+        let finish = {
+            reading = false
+            if timer != nil, let text { add(text) } // the last clipboard ring may have gone meanwhile
+        }
+        DispatchQueue.global(qos: .userInitiated).async(execute: read)
+        if read.wait(timeout: .now() + wait) == .success { finish() } else { read.notify(queue: .main, execute: finish) }
+    }
+
+    private static func add(_ text: String) {
+        guard !text.allSatisfy(\.isWhitespace), text.count <= 20_000 else { return }
         items.removeAll { $0 == text }
         items.insert(text, at: 0)
         if items.count > keep { items.removeLast() }
@@ -43,7 +59,7 @@ enum Clipboard {
 
     /// The newest clips as slices that paste themselves.
     static func slices(limit: Int = 8) -> [Slice] {
-        poll() // catch a copy made since the last tick
+        poll(wait: 0.05) // catch a copy made since the last tick
         return items.prefix(limit).map { Slice(title: preview($0), paste: $0) }
     }
 

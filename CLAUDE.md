@@ -71,7 +71,7 @@ macOS delivers knob events as `NSEvent.systemDefined`, subtype 8. In `data1`: ke
 - The Settings window clears its first responder when opened. Otherwise the first text field starts selected and a stray key overwrites it.
 - In SwiftUI lists, rows carry their own copy of the item, so a redraw after a delete can't index past the end.
 - A slice that can't run says why with a `Toast`.
-- Clipboard history stays in memory, skips types password managers mark as concealed, and is polled only while a clipboard ring exists.
+- Clipboard history stays in memory, skips types password managers mark as concealed, and is polled only while a clipboard ring exists. Reading it can block for as long as the other side takes (Universal Clipboard, a permission prompt), so never read it on the main thread: that froze the app at launch in 1.0.1.
 - A panel whose SwiftUI content can be empty needs `sizingOptions = []` on its hosting view, or the window shrinks to nothing.
 - The panel never takes focus, so the frontmost app is still the user's.
 - `.ultraThinMaterial` doesn't draw inside `.drawingGroup()`, so it stays outside.

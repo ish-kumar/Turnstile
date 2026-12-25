@@ -44,7 +44,7 @@ To make your own, add a slice in Settings and choose **Turn to adjust**, then **
 
 <img src="docs/dial.png" width="148" alt="The dial while zooming: minus on the left, plus lit up on the right, and an outline showing the time left">
 
-Click the dial icon in the menu bar and choose **Settings** to edit rings. If the icon is hidden, open Turnstile again.
+Click the dial icon in the menu bar and choose **Settings** to edit rings. If you can't see the icon, open Turnstile again and the window appears.
 
 <img src="docs/settings.png" width="700" alt="Settings: rings on the left, a live preview and its slices in the middle, options for the selected slice on the right">
 
