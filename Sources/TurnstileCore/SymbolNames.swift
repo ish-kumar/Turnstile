@@ -14,6 +14,15 @@ public enum SymbolNames {
         return localeSuffixes.contains(last)
     }
 
+    /// Numbers and single letters ("0.circle", "a.square") moved to the end; the system lists hundreds of them first.
+    public static func picturesFirst(_ names: [String]) -> [String] {
+        let isCharacter = { (name: String) in
+            let first = name.prefix { $0 != "." }
+            return first.allSatisfy(\.isNumber) || first.count == 1
+        }
+        return names.filter { !isCharacter($0) } + names.filter(isCharacter)
+    }
+
     /// Names containing every word of `query`, ignoring case. An empty query keeps everything.
     public static func search(_ names: [String], _ query: String) -> [String] {
         let words = query.lowercased().split(separator: " ")

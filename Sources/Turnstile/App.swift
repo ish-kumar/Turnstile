@@ -105,17 +105,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showSettings() {
-        if settingsWindow == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, status: status)))
-            w.title = "Turnstile Settings"
-            w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            w.setContentSize(NSSize(width: 960, height: 640))
-            w.isReleasedWhenClosed = false
-            w.center()
-            settingsWindow = w
-        }
+        let w = settingsWindow ?? makeSettingsWindow(store, status)
+        let isNew = settingsWindow == nil
+        settingsWindow = w
         NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        w.makeKeyAndOrderFront(nil)
+        // Without this the first text field starts out selected, and a stray key press overwrites it.
+        if isNew { DispatchQueue.main.async { w.makeFirstResponder(nil) } }
     }
 
     /// A menu-bar-only app has no Edit menu, so copy, paste and undo would do nothing in the settings text fields.

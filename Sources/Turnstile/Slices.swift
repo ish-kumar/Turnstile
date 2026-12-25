@@ -190,7 +190,7 @@ enum SliceKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var symbol: String {
         switch self {
-        case .app: "app"
+        case .app: "arrow.up.forward.app"
         case .shortcut: "square.stack.3d.up"
         case .url: "globe"
         case .window: "macwindow"

@@ -64,6 +64,7 @@ macOS delivers knob events as `NSEvent.systemDefined`, subtype 8. In `data1`: ke
 - The tap callback must return fast. Slices run on the next turn of the main loop.
 - Never re-enable the tap without Accessibility permission: it can stall all keyboard input.
 - Read the selection only through `RingModel.selectedSlice`. Empty rings are normal, and indexing past one has crashed the app before.
+- The Settings window clears its first responder when opened. Otherwise the first text field starts selected and a stray key overwrites it.
 - In SwiftUI lists, rows carry their own copy of the item, so a redraw after a delete can't index past the end.
 - A slice that can't run says why with a `Toast`.
 - Clipboard history stays in memory, skips types password managers mark as concealed, and is polled only while a clipboard ring exists.
@@ -76,7 +77,7 @@ macOS delivers knob events as `NSEvent.systemDefined`, subtype 8. In `data1`: ke
 - **Command Line Tools also need** `--build-system native`, and a search path for `Testing.framework`. The scripts add both.
 - **`#expect` can't call a mutating method.** Assign the result first.
 - **In zsh, `log` is a builtin.** Use `/usr/bin/log`.
-- **Snapshots leave some controls blank** and can show grey icons. That's the offscreen render.
+- **Snapshots leave some controls blank** and can show grey icons. That's the offscreen render. For the real thing, a process may capture its own on-screen windows without Screen Recording permission (`CGWindowListCreateImage`, via `dlsym`); a throwaway test that opens `makeSettingsWindow` can also click and type with posted `NSEvent`s, if it activates the app first.
 
 ## Debugging
 

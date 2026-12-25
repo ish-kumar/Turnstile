@@ -209,6 +209,8 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
     #expect(Keystroke("esc")?.spec == "escape")
     #expect(Keystroke(keyCode: 35, command: true, shift: true)?.spec == "cmd+shift+p")
     #expect(Keystroke(keyCode: 200) == nil)
+    #expect(Keystroke("cmd+shift+t")?.symbols == "⇧⌘T")
+    #expect(Keystroke("ctrl+opt+left")?.symbols == "⌃⌥←")
     // every key we can print parses back to the same key
     for code in UInt16(0)...127 {
         if let k = Keystroke(keyCode: code, command: true) { #expect(Keystroke(k.spec)?.keyCode == code) }
@@ -221,6 +223,8 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
     #expect(!SymbolNames.isLocaleVariant("0.circle"))
     #expect(!SymbolNames.isLocaleVariant("4k.tv")) // two letters after the dot, but a real symbol
     #expect(!SymbolNames.isLocaleVariant("ar"))    // no dot: not a variant
+
+    #expect(SymbolNames.picturesFirst(["0.circle", "a.square", "star", "10.lane", "tv"]) == ["star", "tv", "0.circle", "a.square", "10.lane"])
 
     let names = ["star", "star.fill", "heart.fill", "arrow.up.circle"]
     #expect(SymbolNames.search(names, "") == names)

@@ -69,7 +69,7 @@ private enum SymbolCatalog {
             log.error("could not read the SF Symbol list")
             return []
         }
-        return names.filter { !SymbolNames.isLocaleVariant($0) }
+        return SymbolNames.picturesFirst(names.filter { !SymbolNames.isLocaleVariant($0) })
     }()
 }
 
@@ -81,7 +81,8 @@ private struct SymbolPicker: View {
         let names = SymbolNames.search(SymbolCatalog.all, query.value)
         VStack(spacing: 8) {
             HStack {
-                TextField("Search symbols", text: $query.value)
+                TextField("Search symbols", text: $query.value, prompt: Text("Search, for example: arrow circle"))
+                    .textFieldStyle(.roundedBorder).multilineTextAlignment(.leading).labelsHidden()
                 Button("Use Default") { pick("") }.help("The app's own icon, or a bolt")
             }
             if SymbolCatalog.all.isEmpty {
@@ -115,7 +116,7 @@ private func appName(_ id: String) -> String {
 
 private func appIcon(_ id: String) -> NSImage {
     NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
-        .map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .application)
+        .map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: "Not installed")!
 }
 
 private func runningApps() -> [AppRef] {
@@ -162,6 +163,25 @@ extension WindowOp {
 
 // MARK: - Window
 
+func makeSettingsWindow(_ store: ConfigStore, _ status: Status, ring: Int = -1) -> NSWindow {
+    let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, status: status, ring: ring)))
+    w.title = "Turnstile Settings"
+    w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+    w.setContentSize(NSSize(width: 960, height: 660))
+    w.isReleasedWhenClosed = false
+    w.center()
+    return w
+}
+
+/// `all` with the items at `slots` reordered among themselves: each sidebar section moves only its own rings.
+func reordered<T>(_ all: [T], slots: [Int], from: IndexSet, to: Int) -> [T] {
+    var group = slots.map { all[$0] }
+    group.move(fromOffsets: from, toOffset: to)
+    var result = all
+    for (slot, item) in zip(slots, group) { result[slot] = item }
+    return result
+}
+
 private enum Pane: Hashable { case general, ring(Int) }
 
 struct SettingsView: View {
@@ -183,12 +203,14 @@ struct SettingsView: View {
             sidebar.navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } detail: {
             if case .ring(let i) = pane.value, store.config.rings.indices.contains(i) {
-                RingEditor(ring: ringBinding(i), onRemove: { slice, at in undoRemoval(of: slice, at: at, inRing: i) }).id(i)
+                RingEditor(ring: ringBinding(i),
+                           onRemove: { slice, at in undoRemoval(of: slice, at: at, inRing: i) },
+                           onDeleteRing: store.config.rings.count > 1 ? { deleting.value = i } : nil).id(i)
             } else {
                 GeneralPane(store: store, status: status)
             }
         }
-        .frame(minWidth: 900, minHeight: 580)
+        .frame(minWidth: 860, minHeight: 600)
         .onChange(of: store.config) { store.save() }
     }
 
@@ -203,33 +225,23 @@ struct SettingsView: View {
         let rows = store.config.rings.enumerated().map { (pane: Pane.ring($0.offset), index: $0.offset, ring: $0.element) }
         return List(selection: $pane.value) {
             Label("General", systemImage: "gearshape").tag(Pane.general)
-            Section("Rings, in Tab order") {
-                ForEach(rows, id: \.pane) { row in
-                    Label {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(row.ring.name.isEmpty ? "Untitled" : row.ring.name)
-                            Text(subtitle(row.ring)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    } icon: {
-                        Image(systemName: ringSymbol(row.ring))
-                    }
-                    .contextMenu {
-                        Button("Delete Ring…", role: .destructive) { deleting.value = row.index }
-                            .disabled(store.config.rings.count < 2)
-                    }
-                }
-                .onMove(perform: moveRings)
-            }
+            section("Everywhere", rows.filter { $0.ring.apps?.isEmpty != false })
+            section("In specific apps", rows.filter { $0.ring.apps?.isEmpty == false })
         }
         .onDeleteCommand {
             if case .ring(let i) = pane.value, store.config.rings.count > 1 { deleting.value = i }
         }
         .safeAreaInset(edge: .bottom) {
             HStack {
-                Button { addRing() } label: { Label("New Ring", systemImage: "plus") }
+                Menu {
+                    Button("Empty Ring") { addRing(Ring(name: "New Ring", slices: [])) }
+                    Menu("Ring for an App") {
+                        appMenuItems { id, name in addRing(Ring(name: name, slices: [], apps: [id])) }
+                    }
+                } label: { Label("New Ring", systemImage: "plus") }
+                    .menuStyle(.borderlessButton).fixedSize()
                 Spacer()
             }
-            .buttonStyle(.borderless)
             .padding(10)
         }
         .confirmationDialog("Delete this ring and its slices?",
@@ -238,27 +250,39 @@ struct SettingsView: View {
         }
     }
 
-    private func subtitle(_ ring: Ring) -> String {
-        let contents = ring.recent == true ? "Recent apps" : ring.clipboard == true ? "Clipboard history"
-            : "\(ring.slices?.count ?? 0) slices"
-        guard let apps = ring.apps, !apps.isEmpty else { return contents }
-        return "Only in \(apps.map(appName).joined(separator: ", "))"
+    @ViewBuilder
+    private func section(_ title: String, _ rows: [(pane: Pane, index: Int, ring: Ring)]) -> some View {
+        if !rows.isEmpty {
+            Section(title) {
+                ForEach(rows, id: \.pane) { row in
+                    Label {
+                        Text(row.ring.name.isEmpty ? "Untitled" : row.ring.name).lineLimit(1)
+                    } icon: {
+                        if let app = row.ring.apps?.first {
+                            Image(nsImage: appIcon(app)).resizable().scaledToFit().frame(width: 18, height: 18)
+                        } else {
+                            Image(systemName: row.ring.recent == true ? "clock" : row.ring.clipboard == true ? "doc.on.clipboard" : "circle.grid.2x2")
+                        }
+                    }
+                    .contextMenu {
+                        Button("Delete Ring…", role: .destructive) { deleting.value = row.index }
+                            .disabled(store.config.rings.count < 2)
+                    }
+                }
+                .onMove { moveRings(slots: rows.map(\.index), from: $0, to: $1) }
+            }
+        }
     }
 
-    private func ringSymbol(_ ring: Ring) -> String {
-        ring.recent == true ? "clock" : ring.clipboard == true ? "doc.on.clipboard"
-            : ring.apps?.isEmpty == false ? "app.badge" : "circle.grid.2x2"
-    }
-
-    private func addRing() {
-        store.config.rings.append(Ring(name: "New Ring", slices: []))
+    private func addRing(_ ring: Ring) {
+        store.config.rings.append(ring)
         pane.value = .ring(store.config.rings.count - 1)
     }
 
-    private func moveRings(from: IndexSet, to: Int) {
+    private func moveRings(slots: [Int], from: IndexSet, to: Int) {
         var selected: Ring?
         if case .ring(let i) = pane.value, store.config.rings.indices.contains(i) { selected = store.config.rings[i] }
-        store.config.rings.move(fromOffsets: from, toOffset: to)
+        store.config.rings = reordered(store.config.rings, slots: slots, from: from, to: to)
         if let selected, let i = store.config.rings.firstIndex(of: selected) { pane.value = .ring(i) }
     }
 
@@ -285,6 +309,8 @@ struct SettingsView: View {
 private struct GeneralPane: View {
     let store: ConfigStore
     let status: Status
+    @Environment(\.undoManager) private var undo
+    @StateObject private var restoring = Box(false)
 
     private var openOnClick: Binding<Bool> {
         Binding(get: { store.config.openOnClick == true }, set: { store.config.openOnClick = $0 ? true : nil })
@@ -309,36 +335,45 @@ private struct GeneralPane: View {
                     Button("Open System Settings") { openAccessibilitySettings() }.buttonStyle(.borderedProminent)
                 }
             }
-            Section {
-                Toggle("Open the menu with a quick click", isOn: openOnClick)
-                LabeledContent("Lock the menu after holding") {
+            Section("Opening") {
+                LabeledContent {
                     HStack {
-                        Slider(value: lockSeconds, in: 0.4...3).frame(width: 200)
+                        Slider(value: lockSeconds, in: 0.4...3).frame(width: 180).accessibilityLabel("Seconds before the menu locks")
                         Text("\(lockSeconds.wrappedValue, specifier: "%.1f") s").monospacedDigit()
                     }
+                } label: {
+                    Text("Keep the menu open after holding for")
+                    Text("Let go sooner to run what you're pointing at.")
                 }
-            } footer: {
-                Text("Let go sooner to run what you're pointing at. Hold longer and the menu stays open until you click the knob. Turn on quick click if holding your knob does nothing; a click then no longer mutes.")
+                Toggle(isOn: openOnClick) {
+                    Text("Open with a quick click")
+                    Text("For knobs that can't be held. Clicking no longer mutes.")
+                }
             }
             Section("Using the menu") {
-                LabeledContent("Open", value: openOnClick.wrappedValue ? "Click or hold the knob" : "Hold the knob")
-                LabeledContent("Select", value: "Turn the knob, point the mouse, or use the arrow keys")
-                LabeledContent("Run", value: "Click the knob, press Return, or let go before it locks")
-                LabeledContent("Next ring", value: "Tab (Shift-Tab goes back)")
-                LabeledContent("Cancel", value: "Esc, or click the mouse")
-                LabeledContent("No knob?", value: "Hold the mute key (F10); volume keys turn")
+                LabeledContent("Open", value: openOnClick.wrappedValue ? "Click or hold the knob" : "Hold the knob, or the mute key (F10)")
+                LabeledContent("Select", value: "Turn, point, or use the arrow keys")
+                LabeledContent("Run", value: "Click the knob or press Return")
+                LabeledContent("Next ring", value: "Tab")
+                LabeledContent("Cancel", value: "Esc")
             }
-            Section("Config file") {
-                HStack {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Config.fileURL]) }
-                    Button("Reload From Disk") { store.reload() }
+            Section("Turnstile \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development build")") {
+                LabeledContent("Accessibility access", value: status.trusted ? "On" : "Off")
+                LabeledContent("Your rings") {
+                    Button("Show File") { NSWorkspace.shared.activateFileViewerSelecting([Config.fileURL]) }
+                    Button("Reload") { store.reload() }.help("Read the file again after editing it by hand")
+                    Button("Restore Defaults…") { restoring.value = true }
                 }
             }
-            Section("About") {
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development build")
-                if status.trusted { Label("Accessibility access is on", systemImage: "checkmark.circle.fill") }
-            }
         }
+        .confirmationDialog("Replace all your rings with the original ones?", isPresented: $restoring.value) {
+            Button("Replace", role: .destructive) {
+                let before = store.config.rings
+                store.config.rings = Config.defaults.rings
+                undo?.registerUndo(withTarget: store) { $0.config.rings = before }
+                undo?.setActionName("Restore Defaults")
+            }
+        } message: { Text("You can undo this until you close Turnstile.") }
         .formStyle(.grouped)
     }
 }
@@ -346,10 +381,12 @@ private struct GeneralPane: View {
 private struct RingEditor: View {
     @Binding var ring: Ring
     let onRemove: (Slice, Int) -> Void
+    let onDeleteRing: (() -> Void)? // nil for the last ring, which has to stay
+    @StateObject private var clips = Box(Clipboard.count)
     @StateObject private var selBox = Box<Int?>(0)
     @StateObject private var preview = Box(RingModel())
 
-    private static let previewSize: CGFloat = 272
+    private static let previewSize: CGFloat = 250
 
     private var sel: Int? {
         get { selBox.value }
@@ -369,27 +406,12 @@ private struct RingEditor: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                TextField("Ring name", text: $ring.name)
-                    .textFieldStyle(.roundedBorder).font(.title3).frame(maxWidth: 240).labelsHidden()
-                Spacer()
-                Picker("Shows", selection: source) {
-                    Text("My slices").tag(Source.slices)
-                    Text("Recent apps").tag(Source.recent)
-                    Text("Clipboard").tag(Source.clipboard)
-                }
-                .pickerStyle(.segmented).fixedSize()
+        HStack(spacing: 0) {
+            if source.wrappedValue == .slices {
+                sliceColumn.frame(width: 290)
+                Divider()
             }
-            .padding(16)
-            Divider()
-            HStack(spacing: 0) {
-                if source.wrappedValue == .slices {
-                    sliceColumn.frame(width: 300)
-                    Divider()
-                }
-                inspector
-            }
+            inspector
         }
         .onAppear(perform: syncPreview)
         .onChange(of: ring) { syncPreview() }
@@ -398,28 +420,40 @@ private struct RingEditor: View {
 
     private var inspector: some View {
         Form {
-            switch source.wrappedValue {
-            case .slices:
-                Section("Selected slice") {
+            if source.wrappedValue == .slices {
+                Section("Slice") {
                     if let i = sel, slices.wrappedValue.indices.contains(i) {
                         SliceEditor(slice: sliceBinding(i)).id(i)
                     } else {
                         Text(slices.wrappedValue.isEmpty ? "This ring is empty. Use Add Slice to put something on it."
-                             : "Click a slice in the ring or the list to edit it.")
+                             : "Click a slice to edit it.")
                             .foregroundStyle(.secondary)
                     }
                 }
-            case .recent:
-                Section("Recent apps") {
-                    Text("Your most recently used apps, filled in each time the menu opens.").foregroundStyle(.secondary)
+            }
+            Section("Ring") {
+                TextField("Name", text: $ring.name)
+                Picker(selection: source) {
+                    Text("Slices I choose").tag(Source.slices)
+                    Text("Recent apps").tag(Source.recent)
+                    Text("Clipboard history").tag(Source.clipboard)
+                } label: {
+                    Text("Shows")
+                    switch source.wrappedValue {
+                    case .slices: EmptyView()
+                    case .recent: Text("The apps you used last, newest first.")
+                    case .clipboard: Text("Text you copied, newest first. Choosing one pastes it. Kept in memory only; passwords from password managers are skipped.")
+                    }
                 }
-            case .clipboard:
-                Section("Clipboard history") {
-                    Text("Text you copied recently, newest first. Picking one pastes it into the app you're in. It is kept in memory only, and anything a password manager copies is skipped.")
-                        .foregroundStyle(.secondary)
+                if source.wrappedValue == .clipboard {
+                    LabeledContent("Remembered now", value: "\(clips.value) \(clips.value == 1 ? "text" : "texts")")
+                    Button("Clear History") { Clipboard.clear(); clips.value = 0 }.disabled(clips.value == 0)
                 }
             }
             appsSection
+            if let onDeleteRing {
+                Section { Button("Delete Ring…", role: .destructive, action: onDeleteRing) }
+            }
         }
         .formStyle(.grouped)
     }
@@ -429,7 +463,7 @@ private struct RingEditor: View {
     private var sliceColumn: some View {
         let rows = slices.wrappedValue.enumerated().map { (index: $0.offset, slice: $0.element) }
         return VStack(spacing: 0) {
-            ringPreview.padding(.vertical, 10)
+            ringPreview.padding(.vertical, 12)
             Divider()
             List(selection: $selBox.value) {
                 ForEach(rows, id: \.index) { row in
@@ -448,8 +482,7 @@ private struct RingEditor: View {
                 Button { if let sel { remove(sel) } } label: { Image(systemName: "trash") }
                     .disabled(sel == nil).help("Delete the selected slice")
                 Spacer()
-                Text(rows.count > 8 ? "8 or fewer is easiest" : "Drag to reorder")
-                    .font(.caption).foregroundStyle(.secondary)
+                if rows.count > 8 { Text("8 or fewer is easiest").font(.caption).foregroundStyle(.secondary) }
             }
             .padding(8)
         }
@@ -537,11 +570,11 @@ private struct RingEditor: View {
                 }
             }.fixedSize()
         } header: {
-            Text("Only show in these apps")
+            Text("Where it appears")
         } footer: {
             Text(ring.apps?.isEmpty == false
-                 ? "This ring appears only while one of these apps is in front, and opens first there."
-                 : "No apps listed: this ring appears everywhere.")
+                 ? "Only while one of these apps is in front, where it opens first."
+                 : "Everywhere. Add an app to show it only there.")
         }
     }
 
@@ -559,21 +592,22 @@ private struct SliceRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(nsImage: slice.icon).resizable().scaledToFit().frame(width: 22, height: 22)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(slice.title.isEmpty ? "Untitled" : slice.title)
-                Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            Image(nsImage: slice.icon).resizable().scaledToFit().frame(width: 20, height: 20)
+            Text(slice.title.isEmpty ? "Untitled" : slice.title).lineLimit(1).layoutPriority(1)
+            Spacer(minLength: 4)
+            if summary != slice.title { Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
     }
 
     private var summary: String {
         let v = slice.value
-        if v.isEmpty { return "\(slice.kind.rawValue): not set yet" }
+        if v.isEmpty { return "not set yet" }
         switch slice.kind {
         case .app: return appName(v)
-        case .window: return WindowOp(rawValue: v)?.label ?? v
-        default: return "\(slice.kind.rawValue): \(v)"
+        case .window: return slice.title // the title and icon already say it
+        case .shortcut: return slice.kind.rawValue
+        case .keys: return Keystroke(v)?.symbols ?? v
+        default: return v
         }
     }
 }
@@ -620,6 +654,9 @@ private struct SliceEditor: View {
                     appMenuItems { id, name in slice.app = id; autoTitle(name) }
                 }.fixedSize()
             }
+            if !slice.value.isEmpty, slice.appURL == nil {
+                Label("This app isn't on your Mac.", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.red)
+            }
         case .shortcut:
             if shortcutsBox.value.isEmpty {
                 TextField("Shortcut name", text: value) // list still loading, or none to list
@@ -660,6 +697,10 @@ private struct SliceEditor: View {
                     }
                 if slice.symbol != nil { Button("Use Default") { slice.symbol = nil } }
             }
+        }
+        // The other kinds act on the app in front, which right now is this window.
+        if [.app, .shortcut, .url, .shell].contains(slice.kind), !slice.value.isEmpty {
+            Button("Try It") { slice.run() }
         }
     }
 }

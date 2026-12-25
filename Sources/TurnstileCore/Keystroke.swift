@@ -43,6 +43,13 @@ public struct Keystroke: Equatable, Sendable {
         return parts.joined(separator: "+")
     }
 
+    /// As Mac menus write it: "⇧⌘T".
+    public var symbols: String {
+        let special = ["left": "←", "right": "→", "up": "↑", "down": "↓", "return": "↩", "tab": "⇥", "delete": "⌫", "escape": "⎋", "space": "Space"]
+        let key = Self.names[keyCode] ?? "?"
+        return (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "") + (special[key] ?? key.uppercased())
+    }
+
     private static let aliases: Set<String> = ["enter", "backspace", "esc"]
     private static let names: [UInt16: String] = Dictionary(
         uniqueKeysWithValues: codes.filter { !aliases.contains($0.key) }.map { ($0.value, $0.key) })

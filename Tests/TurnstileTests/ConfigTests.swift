@@ -67,3 +67,9 @@ private func configFile(_ contents: String? = nil) throws -> URL {
     #expect(model.selectedSlice == nil)
     #expect(model.title == "Empty" && model.hint == "empty")
 }
+
+@Test func eachSidebarSectionReordersOnlyItsOwnRings() {
+    // general rings a, b, c at 0, 2, 3; an app ring X sits between them
+    #expect(reordered(["a", "X", "b", "c"], slots: [0, 2, 3], from: [2], to: 0) == ["c", "X", "a", "b"])
+    #expect(reordered(["a", "X", "b", "c"], slots: [1], from: [0], to: 1) == ["a", "X", "b", "c"])
+}

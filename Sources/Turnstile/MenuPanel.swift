@@ -165,6 +165,12 @@ struct RadialView: View {
     let model: RingModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// White disappears on a yellow accent colour, so light accents get black icons.
+    private var onAccent: Color {
+        guard let c = NSColor.controlAccentColor.usingColorSpace(.sRGB) else { return .white }
+        return 0.299 * c.redComponent + 0.587 * c.greenComponent + 0.114 * c.blueComponent > 0.7 ? .black : .white
+    }
+
     var body: some View {
         GeometryReader { geo in
             let r = min(geo.size.width, geo.size.height) / 2 - 8
@@ -192,7 +198,7 @@ struct RadialView: View {
 
                 if let s = model.selected {
                     Wedge(index: s, count: n, inner: r * 0.36, outer: r)
-                        .fill(Color.accentColor.opacity(0.55))
+                        .fill(Color.accentColor.opacity(0.9))
                         .shadow(color: .accentColor.opacity(0.6), radius: 10)
                 }
 
@@ -210,6 +216,7 @@ struct RadialView: View {
                                 .frame(width: 44, height: 44)
                         }
                     }
+                        .foregroundStyle(on ? onAccent : .primary)
                         .scaleEffect(on ? 1.18 : 1)
                         .opacity(model.selected == nil || on ? 1 : 0.7)
                         .position(x: c.x + sin(a) * r * 0.68, y: c.y - cos(a) * r * 0.68)
@@ -236,7 +243,8 @@ struct Wedge: Shape {
         let c = CGPoint(x: rect.midX, y: rect.midY)
         let width = 360.0 / Double(count)
         let mid = Double(index) * width - 90 // SwiftUI angles start at 3 o'clock
-        let a0 = Angle(degrees: mid - width / 2 + 1), a1 = Angle(degrees: mid + width / 2 - 1)
+        let gap = count > 1 ? 1.0 : 0
+        let a0 = Angle(degrees: mid - width / 2 + gap), a1 = Angle(degrees: mid + width / 2 - gap)
         var p = Path()
         p.addArc(center: c, radius: outer, startAngle: a0, endAngle: a1, clockwise: false)
         p.addArc(center: c, radius: inner, startAngle: a1, endAngle: a0, clockwise: true)

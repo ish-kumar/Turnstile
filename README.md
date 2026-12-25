@@ -35,9 +35,11 @@ If you'd rather not trust a downloaded build, [build it yourself](#build-it-your
 
 Click the dial icon in the menu bar and choose **Settings** to edit rings. If the icon is hidden, open Turnstile again.
 
+<img src="docs/settings.png" width="700" alt="Settings: rings on the left, a live preview and its slices in the middle, options for the selected slice on the right">
+
 ## If your knob behaves differently
 
-- **Holding does nothing:** some knobs can't report being held. Turn on **Open the menu with a quick click** in Settings. A click then no longer mutes.
+- **Holding does nothing:** some knobs can't report being held. Turn on **Open with a quick click** in Settings. A click then no longer mutes.
 - **You have QMK or VIA:** map the knob's click to **F18**. You can then hold, turn and let go to run. A quick click still mutes.
 - **See what your knob sends:** quit Turnstile, then run `/Applications/Turnstile.app/Contents/MacOS/Turnstile --probe` in Terminal. Terminal may need Accessibility access for this.
 
@@ -46,7 +48,7 @@ Click the dial icon in the menu bar and choose **Settings** to edit rings. If th
 Turnstile makes no network connections and collects nothing.
 
 - **Accessibility** access lets it see key presses. It acts only on the volume and mute keys, F18, and the menu's own keys while the menu is open. It doesn't record what you type.
-- **Clipboard history** holds your last 20 copied texts in memory only, and they're gone when you quit. It skips anything a password manager marks as private. Delete the Clipboard ring to turn it off.
+- **Clipboard history** holds your last 20 copied texts in memory only, and they're gone when you quit. It skips anything a password manager marks as private. Clear it in Settings, or delete the Clipboard ring to turn it off.
 - Your rings are stored in `~/Library/Application Support/Turnstile/config.json`. Slices can run shell commands, so only use config files you trust.
 
 ## Known limits

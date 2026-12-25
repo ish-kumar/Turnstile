@@ -26,6 +26,9 @@ enum Clipboard {
         }
     }
 
+    static var count: Int { items.count }
+    static func clear() { items.removeAll() }
+
     private static func poll() {
         let pb = NSPasteboard.general
         guard pb.changeCount != seen else { return }
