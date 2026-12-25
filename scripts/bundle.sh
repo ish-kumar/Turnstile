@@ -18,7 +18,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 if [[ -n "${UNIVERSAL:-}" ]]; then
   bins=()
   for arch in arm64 x86_64; do
-    args=("${BUILD[@]}" --triple "$arch-apple-macosx15.0" --scratch-path ".build/$arch")
+    args=("${BUILD[@]}" --triple "$arch-apple-macosx14.0" --scratch-path ".build/$arch")
     swift build "${args[@]}"
     bins+=("$(swift build "${args[@]}" --show-bin-path)/Turnstile")
   done

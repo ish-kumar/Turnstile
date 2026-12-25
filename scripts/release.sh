@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Tests, builds a universal app and zips it for a GitHub release: dist/Turnstile-<version>.zip
+# Tests, builds a universal app and makes the disk image for a GitHub release: dist/Turnstile-<version>.dmg
 # Always release with the same certificate, or everyone who updates has to grant Accessibility again.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,9 +10,14 @@ if codesign -dv Turnstile.app 2>&1 | grep 'Signature=adhoc' >/dev/null; then
   exit 1
 fi
 codesign --verify --strict Turnstile.app
+
 version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+dmg="dist/Turnstile-$version.dmg"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+ditto Turnstile.app "$stage/Turnstile.app"
+ln -s /Applications "$stage/Applications"
+cp "docs/Read me first.txt" "$stage/"
 mkdir -p dist
-zip="dist/Turnstile-$version.zip"
-rm -f "$zip"
-ditto -c -k --keepParent Turnstile.app "$zip"
-shasum -a 256 "$zip"
+hdiutil create -quiet -ov -volname "Turnstile $version" -srcfolder "$stage" -fs HFS+ -format UDZO "$dmg"
+shasum -a 256 "$dmg"

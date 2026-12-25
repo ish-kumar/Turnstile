@@ -16,11 +16,14 @@ Turn your keyboard's volume knob into a radial menu for macOS. Hold the knob, tu
 
 ## Install
 
-Needs macOS 15 or later, on Apple silicon or Intel.
+For macOS 14 or later, on Apple silicon or Intel.
 
-1. Download the zip from the [latest release](../../releases/latest), unzip it and move Turnstile to Applications.
-2. Open it. macOS blocks it the first time, because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-3. Allow **Accessibility** access when Turnstile asks. It starts working within a couple of seconds.
+1. **Download** `Turnstile-….dmg` from the [latest release](../../releases/latest), open it, and drag Turnstile onto the Applications folder.
+2. **Open Turnstile** from Applications. macOS says it can't check the app, because it isn't registered with Apple. Click **Done**.
+3. **Allow it once:** go to **System Settings → Privacy & Security**, scroll down to "Turnstile was blocked", and click **Open Anyway**.
+4. **Switch on Accessibility:** the welcome page takes you to the right setting. Turnstile starts working within a couple of seconds.
+
+To update, quit Turnstile and drag the new version over the old one. Your rings and permission are kept.
 
 If you'd rather not trust a downloaded build, [build it yourself](#build-it-yourself).
 
@@ -63,6 +66,7 @@ Turnstile makes no network connections and collects nothing.
 - Clipboard history is text only.
 - Brightness works like the keyboard's brightness keys, so most external displays ignore it.
 - It doesn't open at login by itself. Add it in **System Settings → General → Login Items**.
+- It has mostly been used on macOS 27 with one QMK keyboard. Older versions and other keyboards should work but are untested.
 - Use with several displays, full-screen apps and password fields has had little testing. Reports are welcome.
 
 ## Build it yourself

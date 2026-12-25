@@ -7,7 +7,7 @@ Menu-bar macOS app: hold a keyboard's volume knob to open a radial menu at the p
 ```bash
 ./scripts/test.sh      # tests (Swift Testing)
 ./scripts/bundle.sh    # release build → Turnstile.app, signed. UNIVERSAL=1 for arm64 + x86_64
-./scripts/release.sh   # test, universal build, dist/Turnstile-<version>.zip
+./scripts/release.sh   # test, universal build, dist/Turnstile-<version>.dmg
 swift scripts/icon.swift                         # redraw Resources/AppIcon.icns
 
 open Turnstile.app --args --settings             # start with Settings open

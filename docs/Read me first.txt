@@ -1,0 +1,15 @@
+Installing Turnstile
+
+1. Drag Turnstile onto the Applications folder.
+
+2. Open Turnstile from Applications. macOS will say it can't check the app,
+   because it isn't registered with Apple. Click Done, not Move to Bin or Trash.
+
+3. Open System Settings, choose Privacy & Security, and scroll down to
+   "Turnstile was blocked". Click Open Anyway and confirm.
+
+4. Turnstile opens a welcome page. Click Open System Settings and switch
+   Turnstile on under Accessibility.
+
+Then hold your volume knob. No knob? Hold the mute key (F10) and use the
+volume keys to turn.

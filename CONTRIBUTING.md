@@ -35,7 +35,7 @@ macOS ties the permission to the app's signature, and an unsigned build gets a n
 ## Releasing
 
 1. Raise `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`.
-2. Run `./scripts/release.sh`. It tests, builds for Apple silicon and Intel, and writes `dist/Turnstile-<version>.zip`.
-3. Create a GitHub release tagged `v<version>` and attach the zip.
+2. Run `./scripts/release.sh`. It tests, builds for Apple silicon and Intel, and writes `dist/Turnstile-<version>.dmg`.
+3. Create a GitHub release tagged `v<version>` and attach the disk image.
 
 Always sign releases with the same certificate, and keep a backup of it. With a different one, everyone who updates has to grant Accessibility again.
