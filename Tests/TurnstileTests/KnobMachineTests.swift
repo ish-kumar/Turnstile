@@ -316,3 +316,51 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
         #expect(screen.contains(CGRect(origin: besidePointer(p, size: 100, in: screen), size: CGSize(width: 100, height: 100))))
     }
 }
+
+/// Random presses, turns, pauses, cancels and adjustments: whatever the order, the menu opens and closes in step
+/// with the machine, and leaving the knob alone always gives the volume back.
+@Test func anyOrderOfEventsStaysConsistent() {
+    var rng = SystemRandomNumberGenerator()
+    for round in 0..<3000 {
+        var m = KnobMachine()
+        m.openOnClick = round % 3 == 0
+        var menuOpen = false, adjusting = false, timer = false
+        var trail: [String] = []
+        func apply(_ actions: [KnobMachine.Action]) {
+            for a in actions {
+                switch a {
+                case .armTimer: timer = true
+                case .cancelTimer: timer = false
+                case .openMenu: #expect(!menuOpen, "opened twice: \(trail)"); menuOpen = true
+                case .commit: #expect(menuOpen, "ran without a menu: \(trail)"); menuOpen = false
+                case .move, .lock: #expect(menuOpen, "\(a) without a menu: \(trail)")
+                case .adjust: #expect(adjusting, "adjusted while not adjusting: \(trail)")
+                case .endAdjust: #expect(adjusting, "ended twice: \(trail)"); adjusting = false
+                case .repostClick: break
+                }
+            }
+        }
+        for _ in 0..<40 {
+            let n = Int.random(in: 0..<9, using: &rng)
+            trail.append("\(n)")
+            switch n {
+            case 0, 1: apply(m.handle(KnobEvent(.press, down: true)).actions)
+            case 2, 3: apply(m.handle(KnobEvent(.press, down: false)).actions)
+            case 4: apply(m.handle(KnobEvent(.press, down: true, repeat: true)).actions)
+            case 5: apply(m.handle(KnobEvent(.volumeUp, down: true)).actions)
+            case 6: apply(m.handle(KnobEvent(.volumeDown, down: true)).actions)
+            case 7: if timer { timer = false; apply(m.timerFired()) }
+            default:
+                if menuOpen, Bool.random(using: &rng) { menuOpen = false; adjusting = true; apply(m.beginAdjusting(timeout: 4)) }
+                else { m.cancel(); menuOpen = false; adjusting = false; timer = false }
+            }
+            #expect(m.isMenuOpen == menuOpen, "out of step: \(trail)")
+        }
+        // hands off: every pending timer runs out
+        _ = m.handle(KnobEvent(.press, down: false)).actions.map { apply([$0]) }
+        for _ in 0..<4 where timer { timer = false; apply(m.timerFired()) }
+        if menuOpen { apply(m.handle(KnobEvent(.press, down: true)).actions) } // a locked menu waits for a click
+        for _ in 0..<4 where timer { timer = false; apply(m.timerFired()) }
+        #expect(m.state == .idle && m.handle(KnobEvent(.volumeUp, down: true)) == (false, []), "volume lost: \(trail)")
+    }
+}

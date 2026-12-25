@@ -88,4 +88,5 @@ macOS delivers knob events as `NSEvent.systemDefined`, subtype 8. In `data1`: ke
 
 - Crashes: `~/Library/Logs/DiagnosticReports/Turnstile-*.ips`.
 - Knob events and decisions: `/usr/bin/log show --last 10m --info --style compact --predicate 'subsystem == "dev.turnstile.app"'`. "blocked" means the Accessibility permission is missing.
-- Not yet tested: several displays, full-screen Spaces, password fields (Secure Event Input).
+- In a password field (Secure Event Input) the tap gets knob events but no keys, so Esc and Tab can't work there.
+- Not yet tested: several displays.

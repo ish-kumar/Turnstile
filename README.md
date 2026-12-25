@@ -67,7 +67,9 @@ Turnstile makes no network connections and collects nothing.
 - Brightness works like the keyboard's brightness keys, so most external displays ignore it.
 - It doesn't open at login by itself. Add it in **System Settings → General → Login Items**.
 - It has mostly been used on macOS 27 with one QMK keyboard. Older versions and other keyboards should work but are untested.
-- Use with several displays, full-screen apps and password fields has had little testing. Reports are welcome.
+- While you're typing in a password field, macOS hides key presses from other apps, so Esc and Tab don't reach the menu. Click the mouse to close it.
+- Full-screen windows can't be moved.
+- Use with several displays is untested. Reports are welcome.
 
 ## Build it yourself
 

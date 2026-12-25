@@ -15,6 +15,8 @@ enum WindowActions {
             return false
         }
         let window = focused as! AXUIElement
+        // A full-screen window accepts a new frame and then ignores it.
+        if attr(window, "AXFullScreen") as? Bool == true { return false }
 
         // AX uses top-left-origin global coordinates; NSScreen is bottom-left from the primary display's bottom.
         let screens = NSScreen.screens
