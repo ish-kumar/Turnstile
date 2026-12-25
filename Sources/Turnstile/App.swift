@@ -74,8 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Run after the tap callback returns: a slow action inside it would make macOS switch the tap off.
         tap.onCommit = { [panel, tap, dial] in
             let pick = panel.close()
-            if let pick, let op = pick.adjust.flatMap(AdjustOp.init) {
-                dial.show(op, title: pick.title)
+            if let pick, let op = pick.adjustment {
+                dial.show(op, for: pick)
                 tap.beginAdjusting(timeout: op.timeout)
             } else {
                 DispatchQueue.main.async { pick?.run() }

@@ -3,6 +3,7 @@ import SwiftUI
 import TurnstileCore
 
 private let NX_KEYTYPE_BRIGHTNESS_UP = 2, NX_KEYTYPE_BRIGHTNESS_DOWN = 3
+private let NX_KEYTYPE_ILLUMINATION_UP = 21, NX_KEYTYPE_ILLUMINATION_DOWN = 22
 
 extension AdjustOp {
     var label: String {
@@ -13,6 +14,8 @@ extension AdjustOp {
         case .seek: "Skip back and forward"
         case .tabs: "Switch tabs"
         case .brightness: "Screen brightness"
+        case .backlight: "Keyboard backlight"
+        case .custom: "Custom"
         }
     }
 
@@ -25,16 +28,20 @@ extension AdjustOp {
         case .seek: ("backward.fill", "forward.fill")
         case .tabs: ("chevron.left", "chevron.right")
         case .brightness: ("sun.min", "sun.max")
+        case .backlight: ("light.min", "light.max")
+        case .custom: ("chevron.left", "chevron.right")
         }
     }
 
-    /// One notch of the knob, `gap` seconds after the last. Acts on the app in front; scrolling acts on whatever
+    /// One notch of a built-in adjustment, `gap` seconds after the last. Acts on the app in front; scrolling acts on whatever
     /// is under the pointer.
     func step(_ delta: Int, gap: Double) {
         if let keys = keys(delta) {
             Keys.press(keys)
         } else if self == .brightness {
             postMediaKey(delta > 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN)
+        } else if self == .backlight {
+            postMediaKey(delta > 0 ? NX_KEYTYPE_ILLUMINATION_UP : NX_KEYTYPE_ILLUMINATION_DOWN)
         } else if let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(-delta * Self.scrollLines(gap: gap)), wheel2: 0, wheel3: 0) {
             e.flags = [] // with a modifier, apps zoom or scroll sideways instead
             e.setIntegerValueField(.eventSourceUserData, value: ownEventMarker)
@@ -63,9 +70,17 @@ final class AdjustDial {
         panel.contentView = host
     }
 
-    func show(_ op: AdjustOp, title: String) {
+    private var slice = Slice(title: "")
+    private var queue = NotchQueue()
+
+    func show(_ op: AdjustOp, for slice: Slice) {
+        self.slice = slice
+        let title = slice.title
         model.op = op
         model.title = title
+        // Recorded keys say more than arrows: "[" and "]", or "⌘←".
+        let keys = [slice.turnLeft, slice.turnRight].map { $0.flatMap(Keystroke.init)?.symbols }
+        model.keyLabels = op == .custom && slice.turnKind == .keys ? keys : [nil, nil]
         model.notches = 0
         model.direction = 0
         model.lastTurn = .now
@@ -82,14 +97,27 @@ final class AdjustDial {
     /// Does one notch and shows it.
     func turn(_ delta: Int) {
         guard let op = model.op else { return }
-        op.step(delta, gap: Date.now.timeIntervalSince(model.lastTurn))
+        if op == .custom {
+            run(queue.turned(delta))
+        } else {
+            op.step(delta, gap: Date.now.timeIntervalSince(model.lastTurn))
+        }
         model.lastTurn = .now
         model.notches += delta
         model.direction = delta
     }
 
+    private func run(_ direction: Int?) {
+        guard let direction else { return }
+        slice.turn(direction) { [weak self] in
+            guard let self else { return }
+            self.run(self.queue.finished())
+        }
+    }
+
     func hide() {
         panel.orderOut(nil)
+        queue.clear()
         model.op = nil // stops the countdown drawing
     }
 }
@@ -98,6 +126,7 @@ final class AdjustDial {
 private final class DialModel {
     var op: AdjustOp?
     var title = ""
+    var keyLabels: [String?] = [nil, nil]
     var notches = 0
     var direction = 0
     var lastTurn = Date.now
@@ -116,9 +145,9 @@ private struct DialView: View {
                     .animation(reduceMotion ? nil : .spring(duration: 0.18, bounce: 0.3), value: model.notches)
                 countdown(op.timeout)
                 VStack(spacing: 5) {
-                    HStack(spacing: 18) {
-                        side(op.directions.left, -1)
-                        side(op.directions.right, 1)
+                    HStack(spacing: 14) {
+                        side(op.directions.left, model.keyLabels[0], -1)
+                        side(op.directions.right, model.keyLabels[1], 1)
                     }
                     Text(model.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
                     Text("click when done").font(.system(size: 10)).foregroundStyle(.secondary)
@@ -131,10 +160,13 @@ private struct DialView: View {
     }
 
     /// The direction just turned lights up.
-    private func side(_ symbol: String, _ direction: Int) -> some View {
-        Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
+    private func side(_ symbol: String, _ label: String?, _ direction: Int) -> some View {
+        Group {
+            if let label { Text(label).lineLimit(1).minimumScaleFactor(0.5) } else { Image(systemName: symbol) }
+        }
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(model.direction == direction ? Color.accentColor : Color.secondary)
-            .frame(width: 26, height: 22)
+            .frame(width: 38, height: 22)
     }
 
     private var ticks: some View {

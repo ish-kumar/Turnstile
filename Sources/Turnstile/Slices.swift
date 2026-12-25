@@ -13,6 +13,9 @@ struct Slice: Codable, Equatable {
     var keys: String?     // keystroke sent to the frontmost app, e.g. "cmd+shift+p"
     var paste: String?    // text pasted into the frontmost app
     var adjust: String?   // AdjustOp name: turning the knob changes it until you click
+    var turnAction: String? // for adjust "custom": TurnAction name, what a notch does…
+    var turnLeft: String?   // …and the keys, Shortcut or command for each direction
+    var turnRight: String?
 }
 
 struct Ring: Codable, Equatable {
@@ -226,6 +229,7 @@ extension Slice {
     /// Switching kind drops the old action and starts the new one empty.
     mutating func setKind(_ k: SliceKind) {
         (app, shortcut, url, window, shell, keys, paste, adjust) = (nil, nil, nil, nil, nil, nil, nil, nil)
+        (turnAction, turnLeft, turnRight) = (nil, nil, nil)
         switch k {
         case .app: app = ""
         case .shortcut: shortcut = ""
@@ -300,9 +304,31 @@ extension Slice {
         case .keys:
             if !Keys.press(value) { fail("not a valid key combination") }
         case .adjust:
-            fail("unknown adjustment") // known ones get the knob instead of running (see App.swift)
+            // Ones that can start get the knob instead of running (see App.swift).
+            fail(adjust == AdjustOp.custom.rawValue ? "nothing set for turning yet" : "unknown adjustment")
         case .paste:
             value.isEmpty ? fail("no text set") : Keys.paste(value) // pasting nothing would just wipe the clipboard
+        }
+    }
+
+    /// The adjustment to hand the knob to, if this slice is one and has something to do.
+    var adjustment: AdjustOp? {
+        guard let op = adjust.flatMap(AdjustOp.init) else { return nil }
+        return op == .custom && (turnLeft ?? "").isEmpty && (turnRight ?? "").isEmpty ? nil : op
+    }
+
+    var turnKind: TurnAction { turnAction.flatMap(TurnAction.init) ?? .keys }
+
+    /// One notch of a custom adjustment. `done` is called on the main thread when it has finished.
+    func turn(_ delta: Int, done: @escaping () -> Void) {
+        let value = (delta > 0 ? turnRight : turnLeft) ?? ""
+        guard !value.isEmpty else { return done() }
+        switch turnKind {
+        case .keys:
+            if !Keys.press(value) { fail("not a valid key combination") }
+            done()
+        case .shortcut: spawn("/usr/bin/shortcuts", ["run", value], done: done)
+        case .shell: spawn("/bin/zsh", ["-c", value], done: done)
         }
     }
 
@@ -311,16 +337,18 @@ extension Slice {
         Toast.show("\(title.isEmpty ? "Slice" : title): \(why)")
     }
 
-    private func spawn(_ path: String, _ args: [String]) {
+    private func spawn(_ path: String, _ args: [String], done: @escaping () -> Void = {}) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
         p.terminationHandler = { p in
-            guard p.terminationStatus != 0 else { return }
             let code = p.terminationStatus
-            DispatchQueue.main.async { fail("stopped with error \(code)") }
+            DispatchQueue.main.async {
+                if code != 0 { fail("stopped with error \(code)") }
+                done()
+            }
         }
-        do { try p.run() } catch { fail(error.localizedDescription) }
+        do { try p.run() } catch { fail(error.localizedDescription); done() }
     }
 }
 

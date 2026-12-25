@@ -26,7 +26,7 @@ Sources/TurnstileCore/      no AppKit, unit tested
   KnobMachine.swift         click/hold/turn/lock state machine; step(), sliceIndex(), visibleRings(), webURL()
   Keystroke.swift           "cmd+shift+p" ↔ key code + modifiers (US key positions)
   Placement.swift           window geometry, top-left-origin coordinates
-  AdjustOp.swift            what an "adjust" slice can change, its timeout and scroll speed
+  AdjustOp.swift            what an "adjust" slice can change, its timeout and scroll speed; NotchQueue runs slow custom actions one at a time
   SymbolNames.swift         filter and search for the icon picker
 Sources/Turnstile/
   App.swift                 @main, menu bar item, wiring, permission and first-run handling
@@ -43,7 +43,7 @@ Sources/Turnstile/
 `~/Library/Application Support/Turnstile/config.json`: `{"rings": [Ring], "lockSeconds": 0.7, "openOnClick": false, "version": 3}`
 
 - **Ring:** `name`, and one of `slices`, `recent: true`, `clipboard: true`. Optional `apps` (bundle ids): the ring shows only while one of them is frontmost, and comes first there.
-- **Slice:** `title`, optional `symbol` (SF Symbol), and one action. The first one set wins: `app` (bundle id), `shortcut`, `url`, `window` (a `WindowOp`), `shell`, `keys`, `paste`, `adjust` (an `AdjustOp`).
+- **Slice:** `title`, optional `symbol` (SF Symbol), and one action. The first one set wins: `app` (bundle id), `shortcut`, `url`, `window` (a `WindowOp`), `shell`, `keys`, `paste`, `adjust` (an `AdjustOp`). For `adjust: "custom"`: `turnAction` (`keys`, `shortcut` or `shell`), `turnLeft`, `turnRight`.
 - **Upgrades:** older files gain the rings added since, once: version 2 the clipboard and per-app rings, version 3 the Adjust ring. v1 files (`{"slices": [...]}`) become the first ring.
 - **Backups:** anything about to be replaced is copied alongside first (`.bak`, `.before-v3`, `.broken`), never over an earlier copy.
 

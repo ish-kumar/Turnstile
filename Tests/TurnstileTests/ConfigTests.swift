@@ -82,3 +82,16 @@ private func configFile(_ contents: String? = nil) throws -> URL {
     #expect(Config.load(from: url) == c)
     #expect(FileManager.default.fileExists(atPath: url.appendingPathExtension("before-v3").path))
 }
+
+@Test func customAdjustNeedsSomethingToDo() throws {
+    var s = Slice(title: "Brush", adjust: "custom")
+    #expect(s.adjustment == nil)
+    s.turnRight = "]"
+    #expect(s.adjustment == .custom && s.turnKind == .keys)
+    s.turnAction = "shell"
+    #expect(try JSONDecoder().decode(Slice.self, from: JSONEncoder().encode(s)) == s)
+    s.setKind(.app)
+    #expect(s.turnRight == nil && s.turnAction == nil && s.adjustment == nil)
+    #expect(Slice(title: "Zoom", adjust: "zoom").adjustment == .zoom)
+    #expect(Slice(title: "Newer", adjust: "something new").adjustment == nil)
+}

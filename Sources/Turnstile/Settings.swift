@@ -28,12 +28,15 @@ private final class Box<T>: ObservableObject {
 private final class KeyRecorder: ObservableObject {
     @Published var active = false
     private var monitor: Any?
+    private static weak var current: KeyRecorder?
 
     func toggle(_ onKeys: @escaping (String) -> Void) {
         if active { stop() } else { start(onKeys) }
     }
 
     private func start(_ onKeys: @escaping (String) -> Void) {
+        Self.current?.stop() // only one field listens at a time
+        Self.current = self
         active = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             let f = e.modifierFlags
@@ -614,11 +617,52 @@ private struct SliceRow: View {
     }
 }
 
+/// A key combination, typed or recorded, with a note underneath when there is something to say.
+private struct KeysField: View {
+    let title: String
+    @Binding var keys: String
+    @StateObject private var recorder = KeyRecorder()
+
+    private var isInvalid: Bool { !keys.isEmpty && Keystroke(keys) == nil }
+
+    var body: some View {
+        LabeledContent {
+            HStack {
+                TextField(title, text: $keys, prompt: Text("type or record")).labelsHidden()
+                // Hints go in the button: a line appearing below would move the next row from under the pointer.
+                Button(recorder.active ? "Press keys, or Esc" : "Record") { recorder.toggle { keys = $0 } }
+                    .help("Combinations macOS keeps for itself, like ⌘Tab, have to be typed")
+            }
+        } label: {
+            Text(title)
+            if isInvalid { Text("Not a key combination Turnstile understands.").foregroundStyle(.red) }
+        }
+    }
+}
+
+/// Picks one of the user's Shortcuts, or takes a typed name while the list loads or when there is none.
+private struct ShortcutField: View {
+    let title: String
+    @Binding var name: String
+    let all: [String]
+
+    var body: some View {
+        if all.isEmpty {
+            TextField(title, text: $name, prompt: Text("Shortcut name"))
+        } else {
+            Picker(title, selection: $name) {
+                Text("Choose…").tag("")
+                // Keep showing a name that isn't in the list (renamed or deleted since).
+                ForEach(name.isEmpty || all.contains(name) ? all : [name] + all, id: \.self) { Text($0).tag($0) }
+            }
+        }
+    }
+}
+
 /// Rows for the "Selected slice" section. No modifiers on the whole body: in a Form they would apply per row.
 private struct SliceEditor: View {
     @Binding var slice: Slice
     @StateObject private var shortcutsBox = Box<[String]>([])
-    @StateObject private var recorder = KeyRecorder()
     @StateObject private var pickerOpen = Box(false)
 
     private var kind: Binding<SliceKind> { Binding(get: { slice.kind }, set: { slice.setKind($0) }) }
@@ -632,12 +676,23 @@ private struct SliceEditor: View {
         Binding(get: { AdjustOp(rawValue: slice.value) ?? .scroll }, set: { slice.adjust = $0.rawValue })
     }
 
-    private var keysInvalid: Bool { !slice.value.isEmpty && Keystroke(slice.value) == nil }
+    private var turnAction: Binding<TurnAction> {
+        Binding(get: { slice.turnKind }, set: { (slice.turnAction, slice.turnLeft, slice.turnRight) = ($0.rawValue, nil, nil) })
+    }
+    private var turnLeft: Binding<String> { Binding(get: { slice.turnLeft ?? "" }, set: { slice.turnLeft = $0.isEmpty ? nil : $0 }) }
+    private var turnRight: Binding<String> { Binding(get: { slice.turnRight ?? "" }, set: { slice.turnRight = $0.isEmpty ? nil : $0 }) }
 
-    /// The user's shortcuts, plus whatever the slice already names so the picker can show it.
-    private var shortcutChoices: [String] {
-        let all = shortcutsBox.value
-        return slice.value.isEmpty || all.contains(slice.value) ? all : [slice.value] + all
+    private var needsShortcuts: Bool {
+        slice.kind == .shortcut || slice.adjust == AdjustOp.custom.rawValue && slice.turnKind == .shortcut
+    }
+
+    @ViewBuilder
+    private func turnField(_ title: String, _ value: Binding<String>) -> some View {
+        switch slice.turnKind {
+        case .keys: KeysField(title: title, keys: value)
+        case .shortcut: ShortcutField(title: title, name: value, all: shortcutsBox.value)
+        case .shell: TextField(title, text: value, prompt: Text("Command"), axis: .vertical).lineLimit(1...4)
+        }
     }
 
     /// Picking from a list names the slice for you, unless you already gave it your own name.
@@ -647,8 +702,8 @@ private struct SliceEditor: View {
 
     var body: some View {
         TextField("Title", text: $slice.title)
-            .task(id: slice.kind) {
-                if slice.kind == .shortcut, shortcutsBox.value.isEmpty { shortcutsBox.value = await loadShortcuts() }
+            .task(id: needsShortcuts) {
+                if needsShortcuts, shortcutsBox.value.isEmpty { shortcutsBox.value = await loadShortcuts() }
             }
         Picker("When chosen", selection: kind) {
             ForEach(SliceKind.allCases) { kindLabel($0).tag($0) }
@@ -664,14 +719,7 @@ private struct SliceEditor: View {
                 Label("This app isn't on your Mac.", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.red)
             }
         case .shortcut:
-            if shortcutsBox.value.isEmpty {
-                TextField("Shortcut name", text: value) // list still loading, or none to list
-            } else {
-                Picker("Shortcut", selection: shortcut) {
-                    Text("Choose…").tag("")
-                    ForEach(shortcutChoices, id: \.self) { Text($0).tag($0) }
-                }
-            }
+            ShortcutField(title: "Shortcut", name: shortcut, all: shortcutsBox.value)
         case .url:
             TextField("Address", text: value, prompt: Text("https://example.com"))
         case .window:
@@ -685,19 +733,23 @@ private struct SliceEditor: View {
                 Text("Turning changes")
                 Text("Choose this slice, then keep turning. Click, press Esc or wait \(Int(adjust.wrappedValue.timeout)) seconds to finish.")
             }
+            if adjust.wrappedValue == .custom {
+                Picker("Each notch", selection: turnAction) {
+                    Text("Presses keys").tag(TurnAction.keys)
+                    Text("Runs a Shortcut").tag(TurnAction.shortcut)
+                    Text("Runs a command").tag(TurnAction.shell)
+                }
+                turnField("Turn left", turnLeft)
+                turnField("Turn right", turnRight)
+                if slice.turnKind != .keys {
+                    Text("These run one at a time, so fast turns take a moment to catch up.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
         case .shell:
             TextField("Command", text: value, axis: .vertical).lineLimit(2...5)
         case .keys:
-            LabeledContent("Keys") {
-                HStack {
-                    TextField("Keys", text: value, prompt: Text("cmd+shift+p")).labelsHidden()
-                    Button(recorder.active ? "Press keys…" : "Record") { recorder.toggle { slice.keys = $0 } }
-                }
-            }
-            Text(recorder.active ? "Press the shortcut now. Esc cancels. Shortcuts macOS keeps for itself, like ⌘Tab, can't be recorded: type those."
-                 : keysInvalid ? "Not a shortcut Turnstile understands."
-                 : "Pressed in the app you're in. Click Record, or type something like cmd+shift+p.")
-                .font(.caption).foregroundStyle(keysInvalid ? Color.red : Color.secondary)
+            KeysField(title: "Keys", keys: value)
+            Text("Pressed in the app you're in.").font(.caption).foregroundStyle(.secondary)
         case .paste:
             TextField("Text", text: value, axis: .vertical).lineLimit(2...6)
         }

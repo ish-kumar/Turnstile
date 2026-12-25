@@ -9,7 +9,7 @@ Turn your keyboard's volume knob into a radial menu for macOS. Hold the knob, tu
 ## What it does
 
 - **Rings of actions:** open apps, run Shortcuts, open websites, move windows, press key combinations, paste text or run shell commands.
-- **Turn to adjust:** choose Scroll, Zoom, Undo, Brightness, Tabs or Skip, then keep turning the knob to change it.
+- **Turn to adjust:** choose Scroll, Zoom, Undo, Brightness, Tabs or Skip, then keep turning the knob to change it. Set up your own with any two shortcuts, such as brush size in a drawing app.
 - **Built-in rings:** your apps, recent apps, clipboard history, window positions, adjustments and system toggles.
 - **Rings for one app only:** Safari, Chrome, Finder, VS Code and Spotify are included. Add your own in Settings.
 - **No knob?** Hold the mute key (F10) and use the volume keys to turn.
@@ -40,6 +40,8 @@ If you'd rather not trust a downloaded build, [build it yourself](#build-it-your
 
 While you adjust, a small dial sits beside the pointer. Its outline drains during a pause (10 seconds for Scroll, 4 for the rest), and then the knob is the volume again. Turn faster to scroll further.
 
+To make your own, add a slice in Settings and choose **Turn to adjust**, then **Custom**. Record the keys for each direction, or pick a Shortcut or command.
+
 <img src="docs/dial.png" width="148" alt="The dial while zooming: minus on the left, plus lit up on the right, and an outline showing the time left">
 
 Click the dial icon in the menu bar and choose **Settings** to edit rings. If the icon is hidden, open Turnstile again.
@@ -64,6 +66,7 @@ Turnstile makes no network connections and collects nothing.
 
 - Key combinations assume a US-style layout, so letters can be wrong on AZERTY or Dvorak.
 - Clipboard history is text only.
+- Keyboard backlight works only on the Mac's own keyboard.
 - Brightness works like the keyboard's brightness keys, so most external displays ignore it.
 - It doesn't open at login by itself. Add it in **System Settings → General → Login Items**.
 - It has mostly been used on macOS 27 with one QMK keyboard. Older versions and other keyboards should work but are untested.

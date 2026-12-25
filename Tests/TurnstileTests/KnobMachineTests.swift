@@ -364,3 +364,19 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
         #expect(m.state == .idle && m.handle(KnobEvent(.volumeUp, down: true)) == (false, []), "volume lost: \(trail)")
     }
 }
+
+@Test func slowNotchesRunOneAtATimeAndCancelOut() {
+    var q = NotchQueue()
+    let first = q.turned(1); #expect(first == 1)
+    let more = [q.turned(1), q.turned(1)]; #expect(more == [nil, nil])
+    let next = q.finished(); #expect(next == 1)
+    _ = q.turned(-1) // turning back cancels the one still waiting
+    let none = q.finished(); #expect(none == nil)
+    let back = q.turned(-1); #expect(back == -1)
+    for _ in 0..<50 { _ = q.turned(-1) }
+    var left = 0
+    while q.finished() != nil { left += 1 }
+    #expect(left == NotchQueue.limit)
+    _ = q.turned(1); _ = q.turned(1); q.clear()
+    let cleared = q.finished(); #expect(cleared == nil)
+}
