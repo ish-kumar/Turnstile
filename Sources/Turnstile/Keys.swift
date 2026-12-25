@@ -18,7 +18,8 @@ enum Keys {
         let source = CGEventSource(stateID: .hidSystemState)
         for down in [true, false] {
             guard let e = CGEvent(keyboardEventSource: source, virtualKey: k.keyCode, keyDown: down) else { return false }
-            e.flags = flags
+            // The release carries no modifiers, or macOS goes on believing they are held and adds them to later events.
+            e.flags = down ? flags : []
             e.setIntegerValueField(.eventSourceUserData, value: ownEventMarker) // our own tap lets it through
             e.post(tap: .cghidEventTap)
         }

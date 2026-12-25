@@ -268,3 +268,33 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
     #expect(webURL("mailto:a@b.c")?.absoluteString == "mailto:a@b.c")
     #expect(webURL("  ") == nil)
 }
+
+@Test func adjustingTakesTheKnobUntilAClick() {
+    var m = KnobMachine()
+    let idle = KnobMachine.Action.armTimer(KnobMachine.adjustTimeout)
+    let begun = m.beginAdjusting(); #expect(begun == [idle])
+    #expect(!m.isMenuOpen)
+    // the click that chose the slice is still going down and up: that must not end it
+    #expect(m.handle(KnobEvent(.press, down: true, repeat: true)) == (true, []))
+    #expect(m.handle(KnobEvent(.press, down: false)) == (true, []))
+    #expect(m.handle(KnobEvent(.volumeUp, down: true)) == (true, [.adjust(1), idle]))
+    #expect(m.handle(KnobEvent(.volumeUp, down: false)) == (true, []))
+    #expect(m.handle(KnobEvent(.volumeDown, down: true)) == (true, [.adjust(-1), idle]))
+    #expect(m.handle(KnobEvent(.press, down: true)) == (true, [.cancelTimer, .endAdjust]))
+    #expect(m.handle(KnobEvent(.press, down: false)) == (true, [])) // doesn't mute
+    #expect(m.handle(KnobEvent(.volumeUp, down: true)) == (false, [])) // the volume is back
+}
+
+@Test func adjustingEndsByItself() {
+    var m = KnobMachine()
+    _ = m.beginAdjusting()
+    let fired = m.timerFired(); #expect(fired == [.endAdjust])
+    #expect(m.handle(KnobEvent(.volumeUp, down: true)) == (false, []))
+}
+
+@Test func adjustKeysAreRealKeystrokes() {
+    for op in AdjustOp.allCases {
+        for d in [1, -1] { if let k = op.keys(d) { #expect(Keystroke(k) != nil, "\(op) \(k)") } }
+        #expect(op.keys(1) == nil || op.keys(1) != op.keys(-1))
+    }
+}

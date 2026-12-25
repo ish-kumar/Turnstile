@@ -1,7 +1,7 @@
 import AppKit
 import TurnstileCore
 
-/// One ring slice. The first of `app`, `shortcut`, `url`, `window`, `shell`, `keys`, `paste` that is set wins.
+/// One ring slice. The first of `app`, `shortcut`, `url`, `window`, `shell`, `keys`, `paste`, `adjust` that is set wins.
 struct Slice: Codable, Equatable {
     var title: String
     var symbol: String?   // SF Symbol; app slices default to the app icon
@@ -12,6 +12,7 @@ struct Slice: Codable, Equatable {
     var shell: String?    // run with /bin/zsh -c
     var keys: String?     // keystroke sent to the frontmost app, e.g. "cmd+shift+p"
     var paste: String?    // text pasted into the frontmost app
+    var adjust: String?   // AdjustOp name: turning the knob changes it until you click
 }
 
 struct Ring: Codable, Equatable {
@@ -26,9 +27,9 @@ struct Config: Codable, Equatable {
     var rings: [Ring]
     var lockSeconds: Double? // hold the knob this long and the menu locks open; default KnobMachine.defaultLockDelay
     var openOnClick: Bool?   // a quick click opens the menu instead of muting
-    var version: Int?        // config format: 2 added the clipboard ring and per-app rings
+    var version: Int?        // config format: 2 added the clipboard and per-app rings, 3 the Adjust ring
 
-    static let currentVersion = 2
+    static let currentVersion = 3
 
     /// `TURNSTILE_CONFIG` points development runs at another file, away from your real rings.
     static let fileURL = ProcessInfo.processInfo.environment["TURNSTILE_CONFIG"].map { URL(fileURLWithPath: $0) }
@@ -85,6 +86,7 @@ struct Config: Codable, Equatable {
             w("Center", "rectangle.center.inset.filled", .center),
             w("Previous Display", "arrow.left.circle", .previousDisplay),
         ]),
+        adjustRing,
         Ring(name: "System", slices: [
             // First use asks macOS for permission to control System Events.
             Slice(title: "Dark Mode", symbol: "circle.lefthalf.filled",
@@ -93,6 +95,15 @@ struct Config: Codable, Equatable {
             Slice(title: "Screen Saver", symbol: "sparkles", shell: "open -a ScreenSaverEngine"),
         ]),
     ] + appRings, version: currentVersion)
+
+    private static let adjustRing = Ring(name: "Adjust", slices: [
+        Slice(title: "Scroll", symbol: "arrow.up.and.down", adjust: AdjustOp.scroll.rawValue),
+        Slice(title: "Zoom", symbol: "plus.magnifyingglass", adjust: AdjustOp.zoom.rawValue),
+        Slice(title: "Undo / Redo", symbol: "arrow.uturn.backward", adjust: AdjustOp.undo.rawValue),
+        Slice(title: "Brightness", symbol: "sun.max", adjust: AdjustOp.brightness.rawValue),
+        Slice(title: "Tabs", symbol: "square.on.square", adjust: AdjustOp.tabs.rawValue),
+        Slice(title: "Skip", symbol: "forward", adjust: AdjustOp.seek.rawValue),
+    ])
 
     /// Rings that only appear inside their own app, using keystrokes: added to every config once (version 2).
     private static let appRings: [Ring] = [
@@ -145,13 +156,14 @@ struct Config: Codable, Equatable {
         try? FileManager.default.copyItem(at: url, to: free)
     }
 
-    /// Older files gain the clipboard ring and the per-app rings once; everything else is left as the user has it.
+    /// Older files gain the rings added since they were written, once; everything else is left as the user has it.
     private static func upgraded(_ old: Config, at url: URL) -> Config {
         guard (old.version ?? 1) < currentVersion else { return old }
         var config = old
-        config.rings += defaults.rings.filter { $0.clipboard == true || $0.apps != nil }
+        if (old.version ?? 1) < 2 { config.rings += defaults.rings.filter { $0.clipboard == true || $0.apps != nil } }
+        config.rings.append(adjustRing)
         config.version = currentVersion
-        backUp(url, as: "before-v2")
+        backUp(url, as: "before-v\(currentVersion)")
         config.save(to: url)
         return config
     }
@@ -186,7 +198,7 @@ struct Config: Codable, Equatable {
 
 enum SliceKind: String, CaseIterable, Identifiable {
     case app = "Open app", shortcut = "Run Shortcut", url = "Open website", window = "Move window"
-    case keys = "Press keys", paste = "Paste text", shell = "Run command"
+    case adjust = "Turn to adjust", keys = "Press keys", paste = "Paste text", shell = "Run command"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -194,6 +206,7 @@ enum SliceKind: String, CaseIterable, Identifiable {
         case .shortcut: "square.stack.3d.up"
         case .url: "globe"
         case .window: "macwindow"
+        case .adjust: "dial.medium"
         case .keys: "keyboard"
         case .paste: "doc.on.clipboard"
         case .shell: "terminal"
@@ -206,12 +219,13 @@ extension Slice {
     var kind: SliceKind {
         if app != nil { .app } else if shortcut != nil { .shortcut } else if url != nil { .url }
         else if window != nil { .window } else if shell != nil { .shell }
-        else if keys != nil { .keys } else if paste != nil { .paste } else { .shell }
+        else if keys != nil { .keys } else if paste != nil { .paste }
+        else if adjust != nil { .adjust } else { .shell }
     }
 
     /// Switching kind drops the old action and starts the new one empty.
     mutating func setKind(_ k: SliceKind) {
-        (app, shortcut, url, window, shell, keys, paste) = (nil, nil, nil, nil, nil, nil, nil)
+        (app, shortcut, url, window, shell, keys, paste, adjust) = (nil, nil, nil, nil, nil, nil, nil, nil)
         switch k {
         case .app: app = ""
         case .shortcut: shortcut = ""
@@ -220,12 +234,13 @@ extension Slice {
         case .shell: shell = ""
         case .keys: keys = ""
         case .paste: paste = ""
+        case .adjust: adjust = AdjustOp.scroll.rawValue
         }
     }
 
     /// The text of the action, whichever kind it is.
     var value: String {
-        get { app ?? shortcut ?? url ?? window ?? shell ?? keys ?? paste ?? "" }
+        get { app ?? shortcut ?? url ?? window ?? shell ?? keys ?? paste ?? adjust ?? "" }
         set {
             switch kind {
             case .app: app = newValue
@@ -235,6 +250,7 @@ extension Slice {
             case .shell: shell = newValue
             case .keys: keys = newValue
             case .paste: paste = newValue
+            case .adjust: adjust = newValue
             }
         }
     }
@@ -283,6 +299,8 @@ extension Slice {
             value.isEmpty ? fail("no command set") : spawn("/bin/zsh", ["-c", value])
         case .keys:
             if !Keys.press(value) { fail("not a valid key combination") }
+        case .adjust:
+            fail("unknown adjustment") // known ones get the knob instead of running (see App.swift)
         case .paste:
             value.isEmpty ? fail("no text set") : Keys.paste(value) // pasting nothing would just wipe the clipboard
         }

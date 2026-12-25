@@ -6,11 +6,16 @@ enum Toast {
     private static var panel: NSPanel?
     private static var hide: DispatchWorkItem?
 
-    static func show(_ text: String) {
+    static func dismiss() {
         hide?.cancel()
         panel?.orderOut(nil)
+    }
+
+    /// `stays`: until `dismiss()` or the next message, instead of 3 seconds.
+    static func show(_ text: String, symbol: String = "exclamationmark.triangle.fill", stays: Bool = false) {
+        dismiss()
         let host = NSHostingView(rootView:
-            Label(text, systemImage: "exclamationmark.triangle.fill")
+            Label(text, systemImage: symbol)
                 .lineLimit(3).frame(maxWidth: 420).fixedSize()
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .background(.regularMaterial, in: Capsule()))
@@ -32,6 +37,7 @@ enum Toast {
         NSAccessibility.post(element: p, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         panel = p
+        if stays { return }
         let item = DispatchWorkItem { p.orderOut(nil) }
         hide = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: item)

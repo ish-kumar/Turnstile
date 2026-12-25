@@ -26,6 +26,7 @@ Sources/TurnstileCore/      no AppKit, unit tested
   KnobMachine.swift         click/hold/turn/lock state machine; step(), sliceIndex(), visibleRings(), webURL()
   Keystroke.swift           "cmd+shift+p" ↔ key code + modifiers (US key positions)
   Placement.swift           window geometry, top-left-origin coordinates
+  AdjustOp.swift            what an "adjust" slice can change
   SymbolNames.swift         filter and search for the icon picker
 Sources/Turnstile/
   App.swift                 @main, menu bar item, wiring, permission and first-run handling
@@ -33,17 +34,18 @@ Sources/Turnstile/
   MenuPanel.swift           the panel, RingModel (which ring, which slice), RadialView
   Slices.swift              Slice/Ring/Config, defaults, upgrades and backups, Slice.run(), Recents
   Settings.swift            ConfigStore (every edit saves) and the Settings window
+  Adjust.swift              performs one notch of an AdjustOp
   Clipboard.swift  Keys.swift  WindowActions.swift  Toast.swift
 ```
 
 ## Config
 
-`~/Library/Application Support/Turnstile/config.json`: `{"rings": [Ring], "lockSeconds": 0.7, "openOnClick": false, "version": 2}`
+`~/Library/Application Support/Turnstile/config.json`: `{"rings": [Ring], "lockSeconds": 0.7, "openOnClick": false, "version": 3}`
 
 - **Ring:** `name`, and one of `slices`, `recent: true`, `clipboard: true`. Optional `apps` (bundle ids): the ring shows only while one of them is frontmost, and comes first there.
-- **Slice:** `title`, optional `symbol` (SF Symbol), and one action. The first one set wins: `app` (bundle id), `shortcut`, `url`, `window` (a `WindowOp`), `shell`, `keys`, `paste`.
-- **Upgrades:** files without `version: 2` gain the clipboard and per-app rings once. v1 files (`{"slices": [...]}`) become the first ring.
-- **Backups:** anything about to be replaced is copied alongside first (`.bak`, `.before-v2`, `.broken`), never over an earlier copy.
+- **Slice:** `title`, optional `symbol` (SF Symbol), and one action. The first one set wins: `app` (bundle id), `shortcut`, `url`, `window` (a `WindowOp`), `shell`, `keys`, `paste`, `adjust` (an `AdjustOp`).
+- **Upgrades:** older files gain the rings added since, once: version 2 the clipboard and per-app rings, version 3 the Adjust ring. v1 files (`{"slices": [...]}`) become the first ring.
+- **Backups:** anything about to be replaced is copied alongside first (`.bak`, `.before-v3`, `.broken`), never over an earlier copy.
 
 ## How knobs behave
 
@@ -60,6 +62,8 @@ macOS delivers knob events as `NSEvent.systemDefined`, subtype 8. In `data1`: ke
 
 - `KnobMachine` stays pure: it returns actions and `KnobTap` performs them. It has one timer slot; `.armTimer` replaces what's running. New knob behaviour starts there, with a test that replays the event sequence.
 - The machine and the panel must agree on whether the menu is open. If the panel can't open, it calls `onCancel`; otherwise the knob swallows the volume with nothing on screen.
+- Adjusting always ends by itself (`adjustTimeout`), so a forgotten knob goes back to being the volume.
+- A posted key release carries no modifier flags. Otherwise macOS believes the modifier is still held and adds it to later events.
 - Everything Turnstile posts carries `ownEventMarker`, so the tap lets it through.
 - The tap callback must return fast. Slices run on the next turn of the main loop.
 - Never re-enable the tap without Accessibility permission: it can stall all keyboard input.
@@ -77,7 +81,7 @@ macOS delivers knob events as `NSEvent.systemDefined`, subtype 8. In `data1`: ke
 - **Command Line Tools also need** `--build-system native`, and a search path for `Testing.framework`. The scripts add both.
 - **`#expect` can't call a mutating method.** Assign the result first.
 - **In zsh, `log` is a builtin.** Use `/usr/bin/log`.
-- **Snapshots leave some controls blank** and can show grey icons. That's the offscreen render. For the real thing, a process may capture its own on-screen windows without Screen Recording permission (`CGWindowListCreateImage`, via `dlsym`); a throwaway test that opens `makeSettingsWindow` can also click and type with posted `NSEvent`s, if it activates the app first.
+- **Snapshots leave some controls blank** and can show grey icons. That's the offscreen render. For the real thing, a process may capture its own on-screen windows without Screen Recording permission (`CGWindowListCreateImage`, via `dlsym`); a throwaway test that opens `makeSettingsWindow` can also click and type with posted `NSEvent`s, if it activates the app first. To test the knob end to end, a scratch build signed with the same certificate shares the Accessibility permission and can post unmarked `systemDefined` events at its own tap.
 
 ## Debugging
 

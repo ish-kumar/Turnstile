@@ -49,6 +49,7 @@ private func configFile(_ contents: String? = nil) throws -> URL {
 @Test func everyDefaultSliceIsUsable() {
     for slice in Config.defaults.rings.flatMap({ $0.slices ?? [] }) {
         #expect(!slice.value.isEmpty, "\(slice.title)")
+        if let op = slice.adjust { #expect(AdjustOp(rawValue: op) != nil, "\(slice.title)") }
         if let keys = slice.keys { #expect(Keystroke(keys) != nil, "\(slice.title)") }
     }
 }
@@ -72,4 +73,12 @@ private func configFile(_ contents: String? = nil) throws -> URL {
     // general rings a, b, c at 0, 2, 3; an app ring X sits between them
     #expect(reordered(["a", "X", "b", "c"], slots: [0, 2, 3], from: [2], to: 0) == ["c", "X", "a", "b"])
     #expect(reordered(["a", "X", "b", "c"], slots: [1], from: [0], to: 1) == ["a", "X", "b", "c"])
+}
+
+@Test func version2FileGainsOnlyTheAdjustRing() throws {
+    let url = try configFile(#"{"version":2,"rings":[{"name":"Mine","slices":[]}]}"#)
+    let c = Config.load(from: url)
+    #expect(c.rings.map(\.name) == ["Mine", "Adjust"])
+    #expect(Config.load(from: url) == c)
+    #expect(FileManager.default.fileExists(atPath: url.appendingPathExtension("before-v3").path))
 }

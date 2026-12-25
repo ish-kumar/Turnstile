@@ -25,6 +25,7 @@ public struct KnobMachine: Sendable {
         case open                    // menu open, knob still held
         case released(wasOpen: Bool) // release seen; waiting to learn if it was really a turn
         case latched                 // menu open after a turn-while-held; next click commits
+        case adjusting               // menu closed; turns change something until a click or a pause
     }
 
     public enum Action: Equatable, Sendable {
@@ -34,6 +35,8 @@ public struct KnobMachine: Sendable {
         case openMenu
         case move(Int)              // selection step, +1 / -1
         case commit                 // run the selected slice and close
+        case adjust(Int)            // one notch, +1 / -1
+        case endAdjust
         case lock                   // menu is now latched open: releasing no longer picks, the next click does
     }
 
@@ -41,6 +44,8 @@ public struct KnobMachine: Sendable {
     /// Hold this long (from the press) and the menu locks open, so letting go no longer picks a slice.
     public static let defaultLockDelay: TimeInterval = 0.7
     public static let settleDelay: TimeInterval = 0.06
+    /// Adjusting ends by itself after this long without a turn, so a forgotten knob goes back to being the volume.
+    public static let adjustTimeout: TimeInterval = 4
 
     public private(set) var state: State = .idle
     public var lockDelay = KnobMachine.defaultLockDelay
@@ -86,6 +91,14 @@ public struct KnobMachine: Sendable {
             guard e.isDown else { return (true, []) }
             state = .latched // that "release" was the turn displacing Mute
             return (true, [.cancelTimer] + (wasOpen ? [] : [.openMenu]) + [.lock, .move(d)])
+        case (.adjusting, .press):
+            guard e.isDown, !e.isRepeat else { return (true, []) } // still the click that chose the slice
+            state = .idle
+            return (true, [.cancelTimer, .endAdjust])
+        case (.adjusting, _):
+            guard e.isDown else { return (true, []) }
+            return (true, [.adjust(d), .armTimer(Self.adjustTimeout)])
+
         case (.released(wasOpen: false), .press) where e.isDown && !e.isRepeat && !openOnClick:
             state = .pending // second click of a fast double: give back the first mute, then time this one
             return (true, [.repostClick, .armTimer(Self.holdDelay)])
@@ -108,6 +121,9 @@ public struct KnobMachine: Sendable {
         case .open:
             state = .latched // held long enough: stays open after release, next click picks
             return [.lock]
+        case .adjusting:
+            state = .idle
+            return [.endAdjust]
         case .released(wasOpen: false) where openOnClick:
             state = .latched
             return [.openMenu, .lock]
@@ -117,6 +133,12 @@ public struct KnobMachine: Sendable {
         default:
             return []
         }
+    }
+
+    /// The chosen slice wants the knob: turns go to it from now on.
+    public mutating func beginAdjusting() -> [Action] {
+        state = .adjusting
+        return [.armTimer(Self.adjustTimeout)]
     }
 
     /// Esc / click outside. A later knob release is swallowed as an orphan.

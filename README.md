@@ -9,7 +9,8 @@ Turn your keyboard's volume knob into a radial menu for macOS. Hold the knob, tu
 ## What it does
 
 - **Rings of actions:** open apps, run Shortcuts, open websites, move windows, press key combinations, paste text or run shell commands.
-- **Built-in rings:** your apps, recent apps, clipboard history, window positions and system toggles.
+- **Turn to adjust:** choose Scroll, Zoom, Undo, Brightness, Tabs or Skip, then keep turning the knob to change it.
+- **Built-in rings:** your apps, recent apps, clipboard history, window positions, adjustments and system toggles.
 - **Rings for one app only:** Safari, Chrome, Finder, VS Code and Spotify are included. Add your own in Settings.
 - **No knob?** Hold the mute key (F10) and use the volume keys to turn.
 
@@ -30,6 +31,7 @@ If you'd rather not trust a downloaded build, [build it yourself](#build-it-your
 | Open the menu | Hold the knob |
 | Select | Turn the knob, point the mouse, or use the arrow keys |
 | Run | Click the knob or press Return. If you let go within 0.7 seconds, that runs it too |
+| Adjust something | Choose it, turn, then click. It also ends after 4 seconds without a turn |
 | Switch ring | Tab, or Shift-Tab to go back |
 | Cancel | Esc, or click the mouse |
 
@@ -55,6 +57,7 @@ Turnstile makes no network connections and collects nothing.
 
 - Key combinations assume a US-style layout, so letters can be wrong on AZERTY or Dvorak.
 - Clipboard history is text only.
+- Brightness works like the keyboard's brightness keys, so most external displays ignore it.
 - It doesn't open at login by itself. Add it in **System Settings → General → Login Items**.
 - Use with several displays, full-screen apps and password fields has had little testing. Reports are welcome.
 

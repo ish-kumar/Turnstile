@@ -17,6 +17,8 @@ final class KnobTap {
     var onRing: (Int) -> Void = { _ in } // Tab / Shift-Tab while the menu is open
     var onLock: () -> Void = {}          // menu latched open (held long enough, or turned while held)
     var onEscape: () -> Void = {}
+    var onAdjust: (Int) -> Void = { _ in }
+    var onAdjustEnd: () -> Void = {}
     var onAccessLost: () -> Void = {}    // Accessibility was switched off while running
 
     var lockDelay: TimeInterval {
@@ -60,6 +62,16 @@ final class KnobTap {
         return true
     }
 
+    /// Hands the knob to an "adjust" slice until a click, Esc or a pause.
+    func beginAdjusting() {
+        for action in machine.beginAdjusting() { perform(action) }
+    }
+
+    private func endAdjusting() {
+        cancel()
+        onAdjustEnd()
+    }
+
     /// Esc / click outside.
     func cancel() {
         timer?.cancel()
@@ -76,6 +88,7 @@ final class KnobTap {
                 CFMachPortInvalidate(tap)
                 self.tap = nil
                 onEscape()
+                endAdjusting()
                 onAccessLost()
             }
             return Unmanaged.passUnretained(event)
@@ -104,6 +117,11 @@ final class KnobTap {
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .keyUp { return claimedKeys.remove(key) != nil }
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        if machine.state == .adjusting, key == kVK_Escape, !isRepeat {
+            endAdjusting()
+            claimedKeys.insert(key)
+            return true
+        }
         guard machine.isMenuOpen else { return isRepeat && claimedKeys.contains(key) }
         guard event.flags.isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate]) else { return false }
 
@@ -154,26 +172,27 @@ final class KnobTap {
             timer = item
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
         case .cancelTimer: timer?.cancel()
-        case .repostClick: postMute()
+        case .repostClick: postMediaKey(NX_KEYTYPE_MUTE) // a quick F18 click is given back as Mute too
         case .openMenu: onOpen()
         case .move(let d): onMove(d)
         case .commit: onCommit()
         case .lock: onLock()
+        case .adjust(let d): onAdjust(d)
+        case .endAdjust: onAdjustEnd()
         }
     }
+}
 
-    // shortcut: a quick F18 click is re-posted as Mute, not F18; fine since F18 is only bound for Turnstile.
-    private func postMute() {
-        for down in [true, false] {
-            let state = down ? 0x0A : 0x0B
-            guard let ev = NSEvent.otherEvent(
-                with: .systemDefined, location: .zero,
-                modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
-                timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
-                data1: (NX_KEYTYPE_MUTE << 16) | (state << 8), data2: -1
-            ), let cg = ev.cgEvent else { continue }
-            cg.setIntegerValueField(.eventSourceUserData, value: ownEventMarker)
-            cg.post(tap: .cghidEventTap)
-        }
+/// Presses one of the keyboard's special keys (NX_KEYTYPE_*), as the system's own keys would.
+func postMediaKey(_ key: Int) {
+    for state in [0x0A, 0x0B] { // down, up
+        guard let e = NSEvent.otherEvent(
+            with: .systemDefined, location: .zero,
+            modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
+            timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
+            data1: (key << 16) | (state << 8), data2: -1
+        )?.cgEvent else { continue }
+        e.setIntegerValueField(.eventSourceUserData, value: ownEventMarker)
+        e.post(tap: .cghidEventTap)
     }
 }

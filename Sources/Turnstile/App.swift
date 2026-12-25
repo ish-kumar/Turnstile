@@ -71,10 +71,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tap.onRing = { [panel] d in panel.model.cycle(d) }
         tap.onMove = { [panel] d in panel.move(d) }
         // Run after the tap callback returns: a slow action inside it would make macOS switch the tap off.
-        tap.onCommit = { [panel] in
+        tap.onCommit = { [panel, tap] in
             let pick = panel.close()
-            DispatchQueue.main.async { pick?.run() }
+            if let pick, let op = pick.adjust.flatMap(AdjustOp.init) {
+                tap.onAdjust = { op.step($0) }
+                tap.beginAdjusting()
+                Toast.show("\(pick.title): turn to adjust, click when done", symbol: "dial.medium", stays: true)
+            } else {
+                DispatchQueue.main.async { pick?.run() }
+            }
         }
+        tap.onAdjustEnd = { Toast.dismiss() }
         tap.onEscape = { [panel] in panel.cancel() }
         tap.onAccessLost = { [weak self] in
             self?.status.trusted = false

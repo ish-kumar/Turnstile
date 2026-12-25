@@ -12,6 +12,8 @@ private final class Rig {
         tap.onMove = { self.calls.append("move \($0)") }
         tap.onRing = { self.calls.append("ring \($0)") }
         tap.onCommit = { self.calls.append("commit") }
+        tap.onAdjust = { self.calls.append("adjust \($0)") }
+        tap.onAdjustEnd = { self.calls.append("end") }
         tap.onEscape = { self.calls.append("escape"); self.tap.cancel() }
     }
 
@@ -77,4 +79,14 @@ private let tab: CGKeyCode = 0x30, esc: CGKeyCode = 0x35, ret: CGKeyCode = 0x24,
     #expect(rig.calls == ["commit"])
     #expect(rig.key(0x4F, down: false))
     #expect(!rig.volumeUp()) // the volume works again
+}
+
+@Test func escapeEndsAdjustingAndOtherKeysPassThrough() {
+    let rig = Rig()
+    rig.tap.beginAdjusting()
+    #expect(rig.volumeUp())
+    #expect(!rig.key(letterA)); #expect(!rig.key(tab)); #expect(!rig.key(ret))
+    #expect(rig.key(esc)); #expect(rig.key(esc, repeats: true)); #expect(rig.key(esc, down: false))
+    #expect(rig.calls == ["adjust 1", "end"])
+    #expect(!rig.volumeUp())
 }

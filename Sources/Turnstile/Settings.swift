@@ -518,6 +518,7 @@ private struct RingEditor: View {
             Button { add(Slice(title: "New Shortcut", shortcut: "")) } label: { kindLabel(.shortcut) }
             Button { add(Slice(title: "New Website", url: "")) } label: { kindLabel(.url) }
             Button { add(Slice(title: "Left Half", symbol: "rectangle.lefthalf.filled", window: WindowOp.left.rawValue)) } label: { kindLabel(.window) }
+            Button { add(Slice(title: "Scroll", symbol: "arrow.up.and.down", adjust: AdjustOp.scroll.rawValue)) } label: { kindLabel(.adjust) }
             Button { add(Slice(title: "New Keys", keys: "")) } label: { kindLabel(.keys) }
             Button { add(Slice(title: "New Snippet", paste: "")) } label: { kindLabel(.paste) }
             Button { add(Slice(title: "New Command", shell: "")) } label: { kindLabel(.shell) }
@@ -605,6 +606,7 @@ private struct SliceRow: View {
         switch slice.kind {
         case .app: return appName(v)
         case .window: return slice.title // the title and icon already say it
+        case .adjust: return "turn"
         case .shortcut: return slice.kind.rawValue
         case .keys: return Keystroke(v)?.symbols ?? v
         default: return v
@@ -624,6 +626,10 @@ private struct SliceEditor: View {
     private var shortcut: Binding<String> { Binding(get: { slice.value }, set: { slice.shortcut = $0; autoTitle($0) }) }
     private var window: Binding<WindowOp> {
         Binding(get: { WindowOp(rawValue: slice.value) ?? .left }, set: { slice.window = $0.rawValue })
+    }
+
+    private var adjust: Binding<AdjustOp> {
+        Binding(get: { AdjustOp(rawValue: slice.value) ?? .scroll }, set: { slice.adjust = $0.rawValue })
     }
 
     private var keysInvalid: Bool { !slice.value.isEmpty && Keystroke(slice.value) == nil }
@@ -671,6 +677,13 @@ private struct SliceEditor: View {
         case .window:
             Picker("Move the window to", selection: window) {
                 ForEach(WindowOp.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+        case .adjust:
+            Picker(selection: adjust) {
+                ForEach(AdjustOp.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Text("Turning changes")
+                Text("Choose this slice, then keep turning. Click, press Esc or wait 4 seconds to finish.")
             }
         case .shell:
             TextField("Command", text: value, axis: .vertical).lineLimit(2...5)
