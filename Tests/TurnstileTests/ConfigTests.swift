@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+@testable import Turnstile
+import TurnstileCore
+
+/// A config path in a fresh folder, optionally holding `contents`.
+private func configFile(_ contents: String? = nil) throws -> URL {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("turnstile-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let url = dir.appendingPathComponent("config.json")
+    try contents?.write(to: url, atomically: true, encoding: .utf8)
+    return url
+}
+
+@Test func firstRunWritesDefaultsThatLoadBack() throws {
+    let url = try configFile()
+    #expect(Config.load(from: url) == Config.defaults)
+    #expect(try JSONDecoder().decode(Config.self, from: Data(contentsOf: url)) == Config.defaults)
+}
+
+@Test func v1FileKeepsItsSlicesAndIsBackedUp() throws {
+    let old = #"{"slices":[{"title":"Mine","app":"com.example.mine"}]}"#
+    let url = try configFile(old)
+    let c = Config.load(from: url)
+    #expect(c.rings.first?.slices?.map(\.title) == ["Mine"])
+    #expect(c.version == Config.currentVersion)
+    #expect(try String(contentsOf: url.appendingPathExtension("bak"), encoding: .utf8) == old)
+}
+
+@Test func olderRingsFileGainsNewRingsOnlyOnce() throws {
+    let url = try configFile(#"{"rings":[{"name":"Mine","slices":[]}],"lockSeconds":1.5}"#)
+    let once = Config.load(from: url)
+    #expect(once.rings.first?.name == "Mine")
+    #expect(once.lockSeconds == 1.5)
+    #expect(once.rings.contains { $0.clipboard == true })
+    #expect(Config.load(from: url) == once)
+}
+
+@Test func everyBrokenFileIsKept() throws {
+    let url = try configFile("first typo")
+    #expect(Config.load(from: url) == Config.defaults)
+    #expect(try String(contentsOf: url, encoding: .utf8) == "first typo") // loading alone never overwrites it
+    try "second typo".write(to: url, atomically: true, encoding: .utf8)
+    _ = Config.load(from: url)
+    #expect(try String(contentsOf: url.appendingPathExtension("broken"), encoding: .utf8) == "first typo")
+    #expect(try String(contentsOf: url.appendingPathExtension("broken-2"), encoding: .utf8) == "second typo")
+}
+
+@Test func everyDefaultSliceIsUsable() {
+    for slice in Config.defaults.rings.flatMap({ $0.slices ?? [] }) {
+        #expect(!slice.value.isEmpty, "\(slice.title)")
+        if let keys = slice.keys { #expect(Keystroke(keys) != nil, "\(slice.title)") }
+    }
+}
+
+/// Once crashed the app: a selection left pointing at a slice that isn't there.
+@Test func ringModelNeverReadsPastItsSlices() {
+    let model = RingModel()
+    model.haptics = false
+    model.rings = [Ring(name: "Full", slices: [Slice(title: "A"), Slice(title: "B")]), Ring(name: "Empty", slices: [])]
+    model.start(frontmost: nil)
+    model.selected = 1
+    #expect(model.selectedSlice?.title == "B")
+    model.cycle(1)
+    #expect(model.selected == nil)
+    model.selected = 5
+    #expect(model.selectedSlice == nil)
+    #expect(model.title == "Empty" && model.hint == "empty")
+}

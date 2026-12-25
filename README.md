@@ -1,0 +1,71 @@
+<img src="docs/icon.png" width="96" alt="">
+
+# Turnstile
+
+Turn your keyboard's volume knob into a radial menu for macOS. Hold the knob, turn to pick, click to run. Volume and mute keep working as before.
+
+<img src="docs/ring.png" width="340" alt="The Windows ring: eight window positions around a hub, with Top Right selected">
+
+## What it does
+
+- **Rings of actions:** open apps, run Shortcuts, open websites, move windows, press key combinations, paste text or run shell commands.
+- **Built-in rings:** your apps, recent apps, clipboard history, window positions and system toggles.
+- **Rings for one app only:** Safari, Chrome, Finder, VS Code and Spotify are included. Add your own in Settings.
+- **No knob?** Hold the mute key (F10) and use the volume keys to turn.
+
+## Install
+
+Needs macOS 15 or later, on Apple silicon or Intel.
+
+1. Download the zip from the [latest release](../../releases/latest), unzip it and move Turnstile to Applications.
+2. Open it. macOS blocks it the first time, because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+3. Allow **Accessibility** access when Turnstile asks. It starts working within a couple of seconds.
+
+If you'd rather not trust a downloaded build, [build it yourself](#build-it-yourself).
+
+## Use
+
+| To | Do this |
+|---|---|
+| Open the menu | Hold the knob |
+| Select | Turn the knob, point the mouse, or use the arrow keys |
+| Run | Click the knob or press Return. If you let go within 0.7 seconds, that runs it too |
+| Switch ring | Tab, or Shift-Tab to go back |
+| Cancel | Esc, or click the mouse |
+
+Click the dial icon in the menu bar and choose **Settings** to edit rings. If the icon is hidden, open Turnstile again.
+
+## If your knob behaves differently
+
+- **Holding does nothing:** some knobs can't report being held. Turn on **Open the menu with a quick click** in Settings. A click then no longer mutes.
+- **You have QMK or VIA:** map the knob's click to **F18**. You can then hold, turn and let go to run. A quick click still mutes.
+- **See what your knob sends:** quit Turnstile, then run `/Applications/Turnstile.app/Contents/MacOS/Turnstile --probe` in Terminal. Terminal may need Accessibility access for this.
+
+## Privacy
+
+Turnstile makes no network connections and collects nothing.
+
+- **Accessibility** access lets it see key presses. It acts only on the volume and mute keys, F18, and the menu's own keys while the menu is open. It doesn't record what you type.
+- **Clipboard history** holds your last 20 copied texts in memory only, and they're gone when you quit. It skips anything a password manager marks as private. Delete the Clipboard ring to turn it off.
+- Your rings are stored in `~/Library/Application Support/Turnstile/config.json`. Slices can run shell commands, so only use config files you trust.
+
+## Known limits
+
+- Key combinations assume a US-style layout, so letters can be wrong on AZERTY or Dvorak.
+- Clipboard history is text only.
+- It doesn't open at login by itself. Add it in **System Settings → General → Login Items**.
+- Use with several displays, full-screen apps and password fields has had little testing. Reports are welcome.
+
+## Build it yourself
+
+You need Xcode or the Command Line Tools with Swift 6.
+
+```bash
+./scripts/bundle.sh && open Turnstile.app
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, signing and releases.
+
+## Licence
+
+[MIT](LICENSE)
