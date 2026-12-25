@@ -83,7 +83,7 @@ private let tab: CGKeyCode = 0x30, esc: CGKeyCode = 0x35, ret: CGKeyCode = 0x24,
 
 @Test func escapeEndsAdjustingAndOtherKeysPassThrough() {
     let rig = Rig()
-    rig.tap.beginAdjusting()
+    rig.tap.beginAdjusting(timeout: 4)
     #expect(rig.volumeUp())
     #expect(!rig.key(letterA)); #expect(!rig.key(tab)); #expect(!rig.key(ret))
     #expect(rig.key(esc)); #expect(rig.key(esc, repeats: true)); #expect(rig.key(esc, down: false))

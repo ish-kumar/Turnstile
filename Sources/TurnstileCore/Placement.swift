@@ -36,3 +36,12 @@ public func carry(_ window: CGRect, from src: CGRect, to dst: CGRect) -> CGRect 
     let y = dst.minY + (window.minY - src.minY) / src.height * dst.height
     return CGRect(x: min(max(x, dst.minX), dst.maxX - w), y: min(max(y, dst.minY), dst.maxY - h), width: w, height: h)
 }
+
+/// Bottom-left corner for a small panel beside the pointer, clear of what is being looked at: right of and below it,
+/// flipped to the other side where the screen ends. Screen coordinates, y growing up.
+public func besidePointer(_ p: CGPoint, size: CGFloat, in area: CGRect, gap: CGFloat = 28) -> CGPoint {
+    let right = p.x + gap, below = p.y - gap - size
+    let x = right + size <= area.maxX ? right : p.x - gap - size
+    let y = below >= area.minY ? below : p.y + gap
+    return CGPoint(x: min(max(x, area.minX), area.maxX - size), y: min(max(y, area.minY), area.maxY - size))
+}

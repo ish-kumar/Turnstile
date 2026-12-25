@@ -26,7 +26,7 @@ Sources/TurnstileCore/      no AppKit, unit tested
   KnobMachine.swift         click/hold/turn/lock state machine; step(), sliceIndex(), visibleRings(), webURL()
   Keystroke.swift           "cmd+shift+p" ↔ key code + modifiers (US key positions)
   Placement.swift           window geometry, top-left-origin coordinates
-  AdjustOp.swift            what an "adjust" slice can change
+  AdjustOp.swift            what an "adjust" slice can change, its timeout and scroll speed
   SymbolNames.swift         filter and search for the icon picker
 Sources/Turnstile/
   App.swift                 @main, menu bar item, wiring, permission and first-run handling
@@ -34,7 +34,7 @@ Sources/Turnstile/
   MenuPanel.swift           the panel, RingModel (which ring, which slice), RadialView
   Slices.swift              Slice/Ring/Config, defaults, upgrades and backups, Slice.run(), Recents
   Settings.swift            ConfigStore (every edit saves) and the Settings window
-  Adjust.swift              performs one notch of an AdjustOp
+  Adjust.swift              performs one notch of an AdjustOp; AdjustDial, the dial beside the pointer
   Clipboard.swift  Keys.swift  WindowActions.swift  Toast.swift
 ```
 
@@ -62,7 +62,7 @@ macOS delivers knob events as `NSEvent.systemDefined`, subtype 8. In `data1`: ke
 
 - `KnobMachine` stays pure: it returns actions and `KnobTap` performs them. It has one timer slot; `.armTimer` replaces what's running. New knob behaviour starts there, with a test that replays the event sequence.
 - The machine and the panel must agree on whether the menu is open. If the panel can't open, it calls `onCancel`; otherwise the knob swallows the volume with nothing on screen.
-- Adjusting always ends by itself (`adjustTimeout`), so a forgotten knob goes back to being the volume.
+- Adjusting always ends by itself (`AdjustOp.timeout`), so a forgotten knob goes back to being the volume.
 - A posted key release carries no modifier flags. Otherwise macOS believes the modifier is still held and adds it to later events.
 - Everything Turnstile posts carries `ownEventMarker`, so the tap lets it through.
 - The tap callback must return fast. Slices run on the next turn of the main loop.
@@ -72,6 +72,7 @@ macOS delivers knob events as `NSEvent.systemDefined`, subtype 8. In `data1`: ke
 - In SwiftUI lists, rows carry their own copy of the item, so a redraw after a delete can't index past the end.
 - A slice that can't run says why with a `Toast`.
 - Clipboard history stays in memory, skips types password managers mark as concealed, and is polled only while a clipboard ring exists.
+- A panel whose SwiftUI content can be empty needs `sizingOptions = []` on its hosting view, or the window shrinks to nothing.
 - The panel never takes focus, so the frontmost app is still the user's.
 - `.ultraThinMaterial` doesn't draw inside `.drawingGroup()`, so it stays outside.
 

@@ -34,6 +34,7 @@ final class Status { var trusted = false }
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let status = Status()
     let panel = MenuPanel()
+    let dial = AdjustDial()
     let store = ConfigStore()
     private var settingsWindow: NSWindow?
     // `--probe`: listen-only, print decoded knob events, change nothing (Phase 0 hardware check).
@@ -71,17 +72,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tap.onRing = { [panel] d in panel.model.cycle(d) }
         tap.onMove = { [panel] d in panel.move(d) }
         // Run after the tap callback returns: a slow action inside it would make macOS switch the tap off.
-        tap.onCommit = { [panel, tap] in
+        tap.onCommit = { [panel, tap, dial] in
             let pick = panel.close()
             if let pick, let op = pick.adjust.flatMap(AdjustOp.init) {
-                tap.onAdjust = { op.step($0) }
-                tap.beginAdjusting()
-                Toast.show("\(pick.title): turn to adjust, click when done", symbol: "dial.medium", stays: true)
+                dial.show(op, title: pick.title)
+                tap.beginAdjusting(timeout: op.timeout)
             } else {
                 DispatchQueue.main.async { pick?.run() }
             }
         }
-        tap.onAdjustEnd = { Toast.dismiss() }
+        tap.onAdjust = { [dial] in dial.turn($0) }
+        tap.onAdjustEnd = { [dial] in dial.hide() }
         tap.onEscape = { [panel] in panel.cancel() }
         tap.onAccessLost = { [weak self] in
             self?.status.trusted = false

@@ -31,9 +31,13 @@ If you'd rather not trust a downloaded build, [build it yourself](#build-it-your
 | Open the menu | Hold the knob |
 | Select | Turn the knob, point the mouse, or use the arrow keys |
 | Run | Click the knob or press Return. If you let go within 0.7 seconds, that runs it too |
-| Adjust something | Choose it, turn, then click. It also ends after 4 seconds without a turn |
+| Adjust something | Choose it, turn, then click. It also ends by itself after a pause |
 | Switch ring | Tab, or Shift-Tab to go back |
 | Cancel | Esc, or click the mouse |
+
+While you adjust, a small dial sits beside the pointer. Its outline drains during a pause (10 seconds for Scroll, 4 for the rest), and then the knob is the volume again. Turn faster to scroll further.
+
+<img src="docs/dial.png" width="148" alt="The dial while zooming: minus on the left, plus lit up on the right, and an outline showing the time left">
 
 Click the dial icon in the menu bar and choose **Settings** to edit rings. If the icon is hidden, open Turnstile again.
 

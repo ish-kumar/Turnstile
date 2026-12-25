@@ -44,10 +44,10 @@ public struct KnobMachine: Sendable {
     /// Hold this long (from the press) and the menu locks open, so letting go no longer picks a slice.
     public static let defaultLockDelay: TimeInterval = 0.7
     public static let settleDelay: TimeInterval = 0.06
-    /// Adjusting ends by itself after this long without a turn, so a forgotten knob goes back to being the volume.
-    public static let adjustTimeout: TimeInterval = 4
 
     public private(set) var state: State = .idle
+    /// Adjusting ends by itself after this long without a turn, so a forgotten knob goes back to being the volume.
+    private var adjustTimeout: TimeInterval = 4
     public var lockDelay = KnobMachine.defaultLockDelay
     /// A quick click opens the menu instead of muting: for knobs that can't report being held.
     public var openOnClick = false
@@ -97,7 +97,7 @@ public struct KnobMachine: Sendable {
             return (true, [.cancelTimer, .endAdjust])
         case (.adjusting, _):
             guard e.isDown else { return (true, []) }
-            return (true, [.adjust(d), .armTimer(Self.adjustTimeout)])
+            return (true, [.adjust(d), .armTimer(adjustTimeout)])
 
         case (.released(wasOpen: false), .press) where e.isDown && !e.isRepeat && !openOnClick:
             state = .pending // second click of a fast double: give back the first mute, then time this one
@@ -136,9 +136,10 @@ public struct KnobMachine: Sendable {
     }
 
     /// The chosen slice wants the knob: turns go to it from now on.
-    public mutating func beginAdjusting() -> [Action] {
+    public mutating func beginAdjusting(timeout: TimeInterval) -> [Action] {
         state = .adjusting
-        return [.armTimer(Self.adjustTimeout)]
+        adjustTimeout = timeout
+        return [.armTimer(timeout)]
     }
 
     /// Esc / click outside. A later knob release is swallowed as an orphan.

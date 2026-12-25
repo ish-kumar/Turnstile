@@ -63,8 +63,8 @@ final class KnobTap {
     }
 
     /// Hands the knob to an "adjust" slice until a click, Esc or a pause.
-    func beginAdjusting() {
-        for action in machine.beginAdjusting() { perform(action) }
+    func beginAdjusting(timeout: TimeInterval) {
+        for action in machine.beginAdjusting(timeout: timeout) { perform(action) }
     }
 
     private func endAdjusting() {

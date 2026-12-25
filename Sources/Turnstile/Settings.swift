@@ -683,7 +683,7 @@ private struct SliceEditor: View {
                 ForEach(AdjustOp.allCases, id: \.self) { Text($0.label).tag($0) }
             } label: {
                 Text("Turning changes")
-                Text("Choose this slice, then keep turning. Click, press Esc or wait 4 seconds to finish.")
+                Text("Choose this slice, then keep turning. Click, press Esc or wait \(Int(adjust.wrappedValue.timeout)) seconds to finish.")
             }
         case .shell:
             TextField("Command", text: value, axis: .vertical).lineLimit(2...5)

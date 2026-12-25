@@ -271,8 +271,8 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
 
 @Test func adjustingTakesTheKnobUntilAClick() {
     var m = KnobMachine()
-    let idle = KnobMachine.Action.armTimer(KnobMachine.adjustTimeout)
-    let begun = m.beginAdjusting(); #expect(begun == [idle])
+    let idle = KnobMachine.Action.armTimer(10)
+    let begun = m.beginAdjusting(timeout: 10); #expect(begun == [idle])
     #expect(!m.isMenuOpen)
     // the click that chose the slice is still going down and up: that must not end it
     #expect(m.handle(KnobEvent(.press, down: true, repeat: true)) == (true, []))
@@ -287,7 +287,7 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
 
 @Test func adjustingEndsByItself() {
     var m = KnobMachine()
-    _ = m.beginAdjusting()
+    _ = m.beginAdjusting(timeout: 4)
     let fired = m.timerFired(); #expect(fired == [.endAdjust])
     #expect(m.handle(KnobEvent(.volumeUp, down: true)) == (false, []))
 }
@@ -296,5 +296,23 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
     for op in AdjustOp.allCases {
         for d in [1, -1] { if let k = op.keys(d) { #expect(Keystroke(k) != nil, "\(op) \(k)") } }
         #expect(op.keys(1) == nil || op.keys(1) != op.keys(-1))
+    }
+}
+
+@Test func fasterTurnsScrollFurther() {
+    #expect(AdjustOp.scrollLines(gap: 5) == 2)
+    #expect(AdjustOp.scrollLines(gap: 0.12) == 3)
+    #expect(AdjustOp.scrollLines(gap: 0.03) == 12)
+    #expect(AdjustOp.scrollLines(gap: 0.001) == 16)
+    #expect(AdjustOp.scrollLines(gap: 0) == 2) // no usable timing
+    #expect(AdjustOp.scrollLines(gap: -1) == 2)
+}
+
+@Test func dialSitsBesideThePointerAndStaysOnScreen() {
+    let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    #expect(besidePointer(CGPoint(x: 500, y: 400), size: 100, in: screen) == CGPoint(x: 528, y: 272))
+    #expect(besidePointer(CGPoint(x: 990, y: 5), size: 100, in: screen) == CGPoint(x: 862, y: 33)) // bottom right: flips both ways
+    for p in [CGPoint(x: 0, y: 0), CGPoint(x: 1000, y: 800), CGPoint(x: 0, y: 800), CGPoint(x: 1000, y: 0)] {
+        #expect(screen.contains(CGRect(origin: besidePointer(p, size: 100, in: screen), size: CGSize(width: 100, height: 100))))
     }
 }
