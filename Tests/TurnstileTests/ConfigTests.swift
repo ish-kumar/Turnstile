@@ -95,3 +95,31 @@ private func configFile(_ contents: String? = nil) throws -> URL {
     #expect(Slice(title: "Zoom", adjust: "zoom").adjustment == .zoom)
     #expect(Slice(title: "Newer", adjust: "something new").adjustment == nil)
 }
+
+@Test func aBrokenFileIsCopiedOnceNotOnEveryLaunch() throws {
+    let url = try configFile("typo")
+    for _ in 0..<3 { _ = Config.load(from: url) }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path).sorted() == ["config.json", "config.json.broken"])
+}
+
+@Test func aSliceIsRenamedToMatchUnlessItHasItsOwnName() {
+    var s = Slice(title: "Left Half", symbol: "rectangle.lefthalf.filled", window: "left")
+    s.following { $0.window = "maximize" }
+    #expect(s.title == "Maximize" && s.symbol == "arrow.up.left.and.arrow.down.right")
+    s.following { $0.setKind(.adjust) }
+    #expect(s.title == "Scroll" && s.symbol == "arrow.up.and.down")
+    s.following { $0.adjust = "backlight" }
+    #expect(s.title == "Keyboard backlight" && s.symbol == "light.max")
+    s.following { $0.setKind(.app) } // so choosing the app can name it and bring its own icon
+    #expect(s.title == "New Slice" && s.symbol == nil)
+    s = Slice(title: "Mine", symbol: "star", adjust: "scroll")
+    s.following { $0.adjust = "zoom" }
+    #expect(s.title == "Mine" && s.symbol == "star")
+}
+
+@Test func aFileWithAMistakeIsNotReadable() throws {
+    #expect(try !Config.isReadable(at: configFile("{ typo")))
+    #expect(try !Config.isReadable(at: configFile()))
+    #expect(try Config.isReadable(at: configFile(#"{"rings":[]}"#)))
+    #expect(try Config.isReadable(at: configFile(#"{"slices":[]}"#)))
+}

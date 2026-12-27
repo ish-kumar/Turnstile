@@ -163,13 +163,14 @@ public func visibleRings(for bundleID: String?, ringApps: [[String]]) -> [Int] {
     return order.isEmpty ? Array(ringApps.indices) : order
 }
 
-/// The address a "website" slice opens. People type "example.com" or "localhost:3000", which need a scheme added;
-/// real schemes such as "mailto:" and app links are left alone.
+/// The address a "website" slice opens. People type "example.com" or "localhost:3000", which need a scheme added
+/// (local servers rarely have https); real schemes such as "mailto:" and "tel:5551234" are left alone.
 public func webURL(_ text: String) -> URL? {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !t.isEmpty else { return nil }
-    let hasScheme = t.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:(?!\d)"#, options: .regularExpression) != nil
-    return URL(string: hasScheme ? t : "https://" + t)
+    let matches = { (pattern: String) in t.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+    if matches(#"^[a-z][a-z0-9+.-]*:(?!\d{1,5}([/?#]|$))"#) { return URL(string: t) } // digits there are a port
+    return URL(string: (matches(#"^(localhost|127\.0\.0\.1)([:/?#]|$)"#) ? "http://" : "https://") + t)
 }
 
 /// Slice under a pointer offset (dx right, dy up, Cocoa coordinates). Slice 0 is at 12 o'clock, then clockwise.

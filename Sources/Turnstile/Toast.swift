@@ -9,11 +9,15 @@ enum Toast {
     static func show(_ text: String) {
         hide?.cancel()
         panel?.orderOut(nil)
-        let host = NSHostingView(rootView:
-            Label(text, systemImage: "exclamationmark.triangle.fill")
-                .lineLimit(3).frame(maxWidth: 420).fixedSize()
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.regularMaterial, in: Capsule()))
+        let message = HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text(text)
+        }.padding(.horizontal, 16).padding(.vertical, 10)
+        // Measured on one line first: a hosting view can't report the height of text that wraps at a maximum width.
+        // It measures at 1x, half a point short on a Retina screen, which is enough to cut the last word: hence the 1.
+        let width = min(NSHostingView(rootView: message.fixedSize()).fittingSize.width + 1, 450)
+        let host = NSHostingView(rootView: message.frame(width: width)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)))
         let mouse = NSEvent.mouseLocation
         guard let area = (NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.screens.first)?.visibleFrame
         else { return }

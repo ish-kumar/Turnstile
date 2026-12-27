@@ -262,9 +262,11 @@ private let win = CGRect(x: 100, y: 100, width: 400, height: 300)
 }
 
 @Test func websiteAddresses() {
+    #expect(webURL("tel:5551234")?.absoluteString == "tel:5551234")
+    #expect(webURL("example.com:8080/a")?.absoluteString == "https://example.com:8080/a")
     #expect(webURL("example.com")?.absoluteString == "https://example.com")
     #expect(webURL(" https://a.b/c ")?.absoluteString == "https://a.b/c")
-    #expect(webURL("localhost:3000")?.absoluteString == "https://localhost:3000")
+    #expect(webURL("localhost:3000")?.absoluteString == "http://localhost:3000")
     #expect(webURL("mailto:a@b.c")?.absoluteString == "mailto:a@b.c")
     #expect(webURL("  ") == nil)
 }

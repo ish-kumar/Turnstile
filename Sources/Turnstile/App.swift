@@ -97,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !started { waitForAccess() }
         // The menu bar icon can be hidden, so an app opened by hand that shows nothing looks like it didn't start.
         if !probing, !started || !openedAtLogin { showSettings() }
+        if !Config.isReadable() { Toast.show("config.json has a mistake in it, so these are the original rings. A copy of your file is next to it.") }
     }
 
     /// Opening the app again while it runs: the menu bar icon may be hidden behind the notch.

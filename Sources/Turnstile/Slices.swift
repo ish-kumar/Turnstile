@@ -99,7 +99,7 @@ struct Config: Codable, Equatable {
         ]),
     ] + appRings, version: currentVersion)
 
-    private static let adjustRing = Ring(name: "Adjust", slices: [
+    fileprivate static let adjustRing = Ring(name: "Adjust", slices: [
         Slice(title: "Scroll", symbol: "arrow.up.and.down", adjust: AdjustOp.scroll.rawValue),
         Slice(title: "Zoom", symbol: "plus.magnifyingglass", adjust: AdjustOp.zoom.rawValue),
         Slice(title: "Undo / Redo", symbol: "arrow.uturn.backward", adjust: AdjustOp.undo.rawValue),
@@ -153,9 +153,12 @@ struct Config: Codable, Equatable {
     }
 
     /// Copies the file next to itself, never over an earlier backup: config.json.broken, .broken-2, .broken-3…
+    /// One that already has a copy is left alone, or a broken file would be copied again at every launch.
     private static func backUp(_ url: URL, as suffix: String) {
         let names = (1...).lazy.map { url.appendingPathExtension($0 == 1 ? suffix : "\(suffix)-\($0)") }
-        guard let free = names.first(where: { !FileManager.default.fileExists(atPath: $0.path) }) else { return }
+        guard let free = names.first(where: {
+            !FileManager.default.fileExists(atPath: $0.path) || FileManager.default.contentsEqual(atPath: $0.path, andPath: url.path)
+        }) else { return }
         try? FileManager.default.copyItem(at: url, to: free)
     }
 
@@ -169,6 +172,14 @@ struct Config: Codable, Equatable {
         backUp(url, as: "before-v\(currentVersion)")
         config.save(to: url)
         return config
+    }
+
+    static func keepBroken(at url: URL = Config.fileURL) { backUp(url, as: "broken") }
+
+    /// False when there is no file or it has a mistake in it, so `load` would fall back to the defaults.
+    static func isReadable(at url: URL = Config.fileURL) -> Bool {
+        guard let data = try? Data(contentsOf: url) else { return false }
+        return (try? JSONDecoder().decode(Config.self, from: data)) != nil || (try? JSONDecoder().decode(V1.self, from: data)) != nil
     }
 
     /// Loads the config, writing the defaults on first run. A v1 file keeps its slices as the first ring, gains
@@ -189,7 +200,7 @@ struct Config: Codable, Equatable {
                 return config
             }
             // Using defaults; the first edit in Settings overwrites the file, so keep the broken one.
-            backUp(url, as: "broken")
+            keepBroken(at: url)
             NSLog("Turnstile: bad config.json (copied next to it as .broken), using defaults")
             return defaults
         }
@@ -240,6 +251,22 @@ extension Slice {
         case .paste: paste = ""
         case .adjust: adjust = AdjustOp.scroll.rawValue
         }
+    }
+
+    /// The default slice for the same window move or adjustment: its name and icon suit any slice that does that.
+    private var preset: Slice? {
+        if window != nil { return Config.defaults.rings.lazy.compactMap(\.slices).joined().first { $0.window == window } }
+        guard let op = adjust.flatMap(AdjustOp.init) else { return nil }
+        return Config.adjustRing.slices?.first { $0.adjust == adjust } ?? Slice(title: op.label, symbol: op == .custom ? "dial.medium" : op.directions.right)
+    }
+
+    /// Makes a change, then renames and re-icons the slice to match, unless you gave it your own name or icon.
+    mutating func following(_ change: (inout Slice) -> Void) {
+        let old = preset
+        change(&self)
+        guard let new = preset ?? old.map({ _ in Slice(title: "New Slice") }) else { return }
+        if title.isEmpty || title.hasPrefix("New ") || title == old?.title { title = new.title }
+        if symbol == nil || symbol == old?.symbol { symbol = new.symbol }
     }
 
     /// The text of the action, whichever kind it is.

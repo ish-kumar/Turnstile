@@ -117,6 +117,7 @@ final class KnobTap {
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .keyUp { return claimedKeys.remove(key) != nil }
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        if !isRepeat { claimedKeys.remove(key) } // a new press: the release we were waiting for got lost
         if machine.state == .adjusting, key == kVK_Escape, !isRepeat {
             endAdjusting()
             claimedKeys.insert(key)

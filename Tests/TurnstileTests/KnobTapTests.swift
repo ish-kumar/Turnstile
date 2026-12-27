@@ -90,3 +90,12 @@ private let tab: CGKeyCode = 0x30, esc: CGKeyCode = 0x35, ret: CGKeyCode = 0x24,
     #expect(rig.calls == ["adjust 1", "end"])
     #expect(!rig.volumeUp())
 }
+
+/// macOS can drop events (a slow moment, a password field), so the release of a key the menu took may never arrive.
+@Test func aLostReleaseDoesNotSwallowALaterOne() {
+    let rig = Rig()
+    rig.open()
+    #expect(rig.key(ret)) // its release is lost
+    #expect(!rig.key(ret)) // later, in the app
+    #expect(!rig.key(ret, down: false)) // or the app believes Return is still held
+}

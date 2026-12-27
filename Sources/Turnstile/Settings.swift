@@ -13,7 +13,15 @@ final class ConfigStore {
         config = Config.load()
     }
     func save() { config.save(); onChange(config) }
-    func reload() { config = Config.load(); onChange(config) }
+    /// A file with a mistake in it changes nothing: loading it would replace your rings with the defaults.
+    func reload() {
+        guard Config.isReadable() else {
+            Config.keepBroken() // the next edit here writes over it
+            return Toast.show("config.json is missing or has a mistake in it. Your rings are unchanged.")
+        }
+        config = Config.load()
+        onChange(config)
+    }
 }
 
 /// View-local state. `@State` is a macro in this SDK and its plugin ships only with Xcode, so this stands in for it.
@@ -84,10 +92,11 @@ private struct SymbolPicker: View {
             HStack {
                 TextField("Search symbols", text: $query.value, prompt: Text("Search, for example: arrow circle"))
                     .textFieldStyle(.roundedBorder).multilineTextAlignment(.leading).labelsHidden()
+                    .onSubmit { if NSImage(systemSymbolName: query.value, accessibilityDescription: nil) != nil { pick(query.value) } }
                 Button("Use Default") { pick("") }.help("The app's own icon, or a bolt")
             }
             if SymbolCatalog.all.isEmpty {
-                Text("Couldn't read this Mac's symbol list. Type a symbol name into the field instead.")
+                Text("Couldn't read this Mac's symbol list. Type a symbol's name above and press Return.")
                     .foregroundStyle(.secondary).frame(maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -283,7 +292,15 @@ struct SettingsView: View {
     private func moveRings(slots: [Int], from: IndexSet, to: Int) {
         var selected: Ring?
         if case .ring(let i) = pane.value, store.config.rings.indices.contains(i) { selected = store.config.rings[i] }
-        store.config.rings = reordered(store.config.rings, slots: slots, from: from, to: to)
+        let order = reordered(Array(store.config.rings.indices), slots: slots, from: from, to: to)
+        store.config.rings = order.map { store.config.rings[$0] }
+        // Undoable, so that undoing something older finds its ring where it was.
+        undo?.registerUndo(withTarget: store) { store in
+            guard store.config.rings.count >= order.count else { return }
+            let now = store.config.rings
+            for (new, old) in order.enumerated() { store.config.rings[old] = now[new] }
+        }
+        undo?.setActionName("Move Ring")
         if let selected, let i = store.config.rings.firstIndex(of: selected) { pane.value = .ring(i) }
     }
 
@@ -362,7 +379,7 @@ private struct GeneralPane: View {
                 LabeledContent("Accessibility access", value: status.trusted ? "On" : "Off")
                 LabeledContent("Your rings") {
                     Button("Show File") { NSWorkspace.shared.activateFileViewerSelecting([Config.fileURL]) }
-                    Button("Reload") { store.reload() }.help("Read the file again after editing it by hand")
+                    Button("Reload") { undo?.removeAllActions(withTarget: store); store.reload() }.help("Read the file again after editing it by hand")
                     Button("Restore Defaults…") { restoring.value = true }
                 }
             }
@@ -663,15 +680,15 @@ private struct SliceEditor: View {
     @StateObject private var shortcutsBox = Box<[String]>([])
     @StateObject private var pickerOpen = Box(false)
 
-    private var kind: Binding<SliceKind> { Binding(get: { slice.kind }, set: { slice.setKind($0) }) }
+    private var kind: Binding<SliceKind> { Binding(get: { slice.kind }, set: { k in slice.following { $0.setKind(k) } }) }
     private var value: Binding<String> { Binding(get: { slice.value }, set: { slice.value = $0 }) }
     private var shortcut: Binding<String> { Binding(get: { slice.value }, set: { slice.shortcut = $0; autoTitle($0) }) }
     private var window: Binding<WindowOp> {
-        Binding(get: { WindowOp(rawValue: slice.value) ?? .left }, set: { slice.window = $0.rawValue })
+        Binding(get: { WindowOp(rawValue: slice.value) ?? .left }, set: { op in slice.following { $0.window = op.rawValue } })
     }
 
     private var adjust: Binding<AdjustOp> {
-        Binding(get: { AdjustOp(rawValue: slice.value) ?? .scroll }, set: { slice.adjust = $0.rawValue })
+        Binding(get: { AdjustOp(rawValue: slice.value) ?? .scroll }, set: { op in slice.following { $0.adjust = op.rawValue } })
     }
 
     private var turnAction: Binding<TurnAction> {
